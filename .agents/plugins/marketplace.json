@@ -1,0 +1,12 @@
+{
+  "name": "python-maintenance",
+  "interface": {"displayName": "Python Maintenance"},
+  "plugins": [
+    {
+      "name": "python-update-clanker",
+      "source": {"source": "local", "path": "./plugins/python-update-clanker"},
+      "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+      "category": "Developer Tools"
+    }
+  ]
+}

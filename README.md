@@ -1,0 +1,61 @@
+# Python Update Clanker
+
+Run mechanical Python and Django upgrades with the Codex skill in your target Git checkout.
+
+## What this plugin can be used for
+
+**pyupgrade** automatically rewrites Python source to use newer syntax and standard-library APIs. Use it when you raise your minimum Python version or want to modernize code for the version you already support. Choose the **oldest Python version your project supports**. For example, if your project supports Python 3.10 and you run the tool on 3.12, choose 3.10.
+
+| Older code | Possible rewrite |
+| --- | --- |
+| `"Hello, {}".format(name)` | `f"Hello, {name}"` |
+| `typing.List[str]` | `list[str]` |
+| `typing.Optional[str]` | `str \| None` |
+| `subprocess.run(cmd, universal_newlines=True)` | `subprocess.run(cmd, text=True)` |
+
+**django-upgrade** rewrites Django-specific code to use newer APIs. Use it when raising your minimum Django version or cleaning up deprecated API usage for the versions you already support. Choose the **oldest Django version the upgraded code must support**. For example, if your library supports Django 4.2 and 5.0, target 4.2. The tool enables its version-specific rewrite rules up to and including the target.
+
+| Older code | Possible rewrite |
+| --- | --- |
+| `url(r"^reports/$", views.reports)` | `path("reports/", views.reports)` |
+| `request.META["HTTP_ACCEPT_LANGUAGE"]` | `request.headers["accept-language"]` |
+| `force_text(value)` | `force_str(value)` |
+| `ugettext_lazy("Reports")` | `gettext_lazy("Reports")` |
+
+See the [django-upgrade fixer reference](https://django-upgrade.readthedocs.io/en/stable/fixers.html) for the supported rewrites.
+
+The guide helps you choose a tool, review the resulting diff, and run the project's documented checks. Interpreter and dependency updates, CI matrix changes, and manual compatibility fixes are separate steps.
+
+## Install the Codex plugin
+
+Register the GitHub marketplace and install the plugin.
+
+```sh
+codex plugin marketplace add richardbarran/python-update-clanker
+codex plugin add python-update-clanker@python-maintenance
+```
+
+Applying rewrites requires Git, Python 3.9 or later, and `pipx` on PATH in the environment where Codex runs.
+
+Open Codex in the target checkout, type `$` in the prompt, and choose a skill.
+
+- `python-update-clanker:upgrade-guide` helps you choose a tool or coordinate a run of both tools.
+- `python-update-clanker:run-pyupgrade` starts a Python source modernization pass.
+- `python-update-clanker:run-django-upgrade` starts a Django API rewrite pass.
+
+## Local development
+
+To install from a local checkout, register its absolute path as the marketplace source.
+
+```sh
+codex plugin marketplace add /absolute/path/to/python-update-clanker
+codex plugin add python-update-clanker@python-maintenance
+```
+
+## Project rules
+
+An optional **Upgrade rules** section in the target project's AGENTS.md can record custom path exclusions, documented check commands, tool order, and review preferences. The skill can also follow existing runbooks and contributor docs.
+
+## License
+
+[MIT](LICENSE)
