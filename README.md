@@ -56,6 +56,17 @@ codex plugin add python-update-clanker@python-maintenance
 
 An optional **Upgrade rules** section in the target project's AGENTS.md can record custom path exclusions, documented check commands, tool order, and review preferences. The skill can also follow existing runbooks and contributor docs.
 
+For fixer-by-fixer review, select `python-update-clanker:run-django-upgrade` and ask to review each fixer separately. The skill pauses when a fixer changes files so you can review and validate the diff before continuing.
+
+## Validation
+
+Run the wrapper's integration tests without network access or installed upgrade
+tools:
+
+```sh
+python3 -m unittest discover -s tests -v
+```
+
 ## License
 
 [MIT](LICENSE)
