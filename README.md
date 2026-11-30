@@ -4,7 +4,7 @@ Run mechanical Python and Django upgrades with the Codex skill in your target Gi
 
 ## What this plugin can be used for
 
-**pyupgrade** automatically rewrites Python source to use newer syntax and standard-library APIs. Use it when you raise your minimum Python version or want to modernize code for the version you already support. Choose the **oldest Python version your project supports**. For example, if your project supports Python 3.10 and you run the tool on 3.12, choose 3.10.
+The `run-pyupgrade` skill runs [pyupgrade](https://github.com/asottile/pyupgrade) on your project and guides you through reviewing and validating the changes. Pyupgrade automatically rewrites Python source to use newer syntax and standard-library APIs based on the oldest Python version your project supports. Use it when you raise your minimum Python version or want to modernize code for the version you already support. For example, if your project supports Python 3.10 and you run the tool on 3.12, choose 3.10.
 
 | Older code | Possible rewrite |
 | --- | --- |
@@ -13,7 +13,7 @@ Run mechanical Python and Django upgrades with the Codex skill in your target Gi
 | `typing.Optional[str]` | `str \| None` |
 | `subprocess.run(cmd, universal_newlines=True)` | `subprocess.run(cmd, text=True)` |
 
-**django-upgrade** rewrites Django-specific code to use newer APIs. Use it when raising your minimum Django version or cleaning up deprecated API usage for the versions you already support. Choose the **oldest Django version the upgraded code must support**. For example, if your library supports Django 4.2 and 5.0, target 4.2. The tool enables its version-specific rewrite rules up to and including the target.
+The `run-django-upgrade` skill runs [django-upgrade](https://github.com/adamchainz/django-upgrade) on your project and guides you through reviewing and validating the changes. Django-upgrade rewrites Django-specific code to use newer APIs based on the oldest Django version the upgraded code must support. Use it when raising your minimum Django version or cleaning up deprecated API usage for the versions you already support. For example, if your library supports Django 4.2 and 5.0, target 4.2. The tool enables its version-specific rewrite rules up to and including the target.
 
 | Older code | Possible rewrite |
 | --- | --- |
@@ -43,29 +43,15 @@ Open Codex in the target checkout, type `$` in the prompt, and choose a skill.
 - `python-update-clanker:run-pyupgrade` starts a Python source modernization pass.
 - `python-update-clanker:run-django-upgrade` starts a Django API rewrite pass.
 
-## Local development
-
-To install from a local checkout, register its absolute path as the marketplace source.
-
-```sh
-codex plugin marketplace add /absolute/path/to/python-update-clanker
-codex plugin add python-update-clanker@python-maintenance
-```
-
 ## Project rules
 
 An optional **Upgrade rules** section in the target project's AGENTS.md can record custom path exclusions, documented check commands, tool order, and review preferences. The skill can also follow existing runbooks and contributor docs.
 
 For fixer-by-fixer review, select `python-update-clanker:run-django-upgrade` and ask to review each fixer separately. The skill pauses when a fixer changes files so you can review and validate the diff before continuing.
 
-## Validation
+## Contributing
 
-Run the wrapper's integration tests without network access or installed upgrade
-tools:
-
-```sh
-python3 -m unittest discover -s tests -v
-```
+See the [contributing guide](docs/contributing.md) for local setup and test instructions.
 
 ## License
 
