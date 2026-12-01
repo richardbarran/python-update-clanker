@@ -1,13 +1,20 @@
 # Mechanical upgrade workflow
 
-At the start of each invocation, give the user a short refresher before editing. If they already named a tool, focus on that tool. Otherwise, explain both.
+## Choose the applicable tools
+
+Before recommending or running django-upgrade, check whether the target project uses Django. Inspect the intended app or package in a monorepo. Look for an applicable Django dependency in project metadata or requirements, or actual Django usage such as imports, settings, or a Django management entry point. Examples, incidental mentions, and Django usage in sibling packages are insufficient on their own.
+
+- For a project without Django, recommend pyupgrade in the guide. If the user invokes run-django-upgrade or requests a Django-only run, say “django-upgrade is not enabled for this project” and stop before tool setup, checks, or edits. If they requested both tools, report that Django is disabled and proceed with the Python-only workflow.
+- If the evidence is unclear and the user explicitly requested Django upgrades, ask whether the target uses Django before proceeding with that tool.
+
+Give a short refresher before editing. Focus on the selected tool when the user chose one. Otherwise, explain pyupgrade and include django-upgrade only when you have confirmed the target uses Django.
 
 - **pyupgrade** rewrites Python source to use newer syntax and standard-library APIs. It is useful when raising the minimum Python version or modernizing code for the current minimum. Use the oldest supported Python version as the target, even when the tool runs on a newer version. Give a concrete example, such as changing `typing.Optional[str]` to `str | None` when targeting Python 3.10.
 - **django-upgrade** rewrites Django-specific code to use newer APIs. It is useful when raising the minimum Django version or cleaning up deprecated API usage. Target the oldest Django version the upgraded code must support. Give a concrete example, such as changing `url(r"^reports/$", views.reports)` to `path("reports/", views.reports)` or replacing `force_text(value)` with `force_str(value)`.
 
 Explain that the workflow reviews the diff and runs the project's documented checks. Interpreter, dependency, and CI updates are separate steps. Default to one tool per invocation. Ask which tool to run if the user has not chosen one.
 
-1. Identify the target Git checkout. Read its AGENTS.md and linked runbooks, then consult its README and contributor docs for upgrade, validation, and review instructions. An optional Upgrade rules section may specify exclusions and review preferences. Resolve consequential gaps or conflicts with the maintainer. Treat answers as local to this run unless asked to record them.
+1. Identify the target Git checkout. Read its AGENTS.md or CLAUDE.md and linked runbooks, then consult its README and contributor docs for upgrade, validation, and review instructions. An optional Upgrade rules section may specify exclusions and review preferences. Resolve consequential gaps or conflicts with the maintainer. Treat answers as local to this run unless asked to record them.
    For Python rewrites, use the bundled pyupgrade wrapper. If the project uses Ruff, inspect its applicable configuration for exclusions of pyupgrade rules (`UP`), including rule-specific and per-file ignores that affect the proposed scope. Tell the maintainer which rules and paths are excluded before applying rewrites. If an exclusion may reflect a project compatibility requirement, ask whether it affects the requested pyupgrade scope. Keep Ruff configuration unchanged.
 
 2. Use the explicitly requested target version, or propose the version identified in the project's upgrade plan. Ask when the intended version is unclear. Verify that the target checkout is clean, including staged, unstaged, and untracked changes. If dirty, stop and report its status. Use the current checkout.

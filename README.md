@@ -1,6 +1,6 @@
 # Python Update Clanker
 
-Run mechanical Python and Django upgrades with the Codex skill in your target Git checkout.
+Run mechanical Python and Django upgrades with Codex or Claude Code skills in your target Git checkout.
 
 ## What this plugin can be used for
 
@@ -26,7 +26,11 @@ See the [django-upgrade fixer reference](https://django-upgrade.readthedocs.io/e
 
 The guide helps you choose a tool, review the resulting diff, and run the project's documented checks. Interpreter and dependency updates, CI matrix changes, and manual compatibility fixes are separate steps.
 
-## Install the Codex plugin
+## Install the plugin
+
+Applying rewrites requires Git, Python 3.9 or later, and `pipx` on PATH in the environment where the agent runs.
+
+### Codex
 
 Register the GitHub marketplace and install the plugin.
 
@@ -35,13 +39,22 @@ codex plugin marketplace add richardbarran/python-update-clanker
 codex plugin add python-update-clanker@python-maintenance
 ```
 
-Applying rewrites requires Git, Python 3.9 or later, and `pipx` on PATH in the environment where Codex runs.
+Open Codex in the target checkout and type `$` to choose a skill.
 
-Open Codex in the target checkout, type `$` in the prompt, and choose a skill.
+### Claude Code
+
+```sh
+claude plugin marketplace add richardbarran/python-update-clanker
+claude plugin install python-update-clanker@python-maintenance
+```
+
+Open Claude Code in the target checkout. Type `/` and select a skill, for example `/python-update-clanker:upgrade-guide`.
+
+### Available skills
 
 - `python-update-clanker:upgrade-guide` helps you choose a tool or coordinate a run of both tools.
 - `python-update-clanker:run-pyupgrade` starts a Python source modernization pass.
-- `python-update-clanker:run-django-upgrade` starts a Django API rewrite pass.
+- `python-update-clanker:run-django-upgrade` starts a Django API rewrite pass on a project that uses Django. The guide recommends pyupgrade for Python projects without Django.
 
 ## Project rules
 

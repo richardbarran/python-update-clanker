@@ -6,4 +6,4 @@ disable-model-invocation: true
 
 # Run django-upgrade
 
-Follow the [shared workflow](../upgrade-guide/references/workflow.md) with `django-upgrade` as the selected tool. Give the refresher for that tool and resolve the target version from the request or project instructions.
+Follow the [shared workflow](../upgrade-guide/references/workflow.md) with `django-upgrade` as the selected tool. Apply the Django eligibility check before giving the refresher, resolving a target version, or running the tool.

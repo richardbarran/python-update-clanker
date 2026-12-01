@@ -6,4 +6,4 @@ disable-model-invocation: true
 
 # Python and Django upgrades
 
-Use the [shared workflow](references/workflow.md) to help the user choose a tool and carry out the upgrade. If they already know which tool they want, mention that they can select `run-pyupgrade` or `run-django-upgrade` directly next time.
+Use the [shared workflow](references/workflow.md) to help the user choose a tool and carry out the upgrade. Point users to `run-pyupgrade` for direct Python upgrades. Mention `run-django-upgrade` only after confirming the target project uses Django.

@@ -1,0 +1,12 @@
+{
+  "name": "python-maintenance",
+  "owner": {
+    "name": "Richard Barran"
+  },
+  "plugins": [
+    {
+      "name": "python-update-clanker",
+      "source": "./plugins/python-update-clanker"
+    }
+  ]
+}
