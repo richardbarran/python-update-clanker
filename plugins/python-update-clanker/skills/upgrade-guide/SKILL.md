@@ -1,9 +1,18 @@
 ---
 name: upgrade-guide
-description: Guide a maintainer through running django-upgrade or pyupgrade, validating the diff, and preparing it for review.
+description: Explain the tools for modernizing Python and Django code, finding deprecation warnings, and fixing them in reviewable groups.
 disable-model-invocation: true
 ---
 
-# Python and Django upgrades
+# Guide to upgrading a Python codebase
 
-Use the [shared workflow](references/workflow.md) to help the user choose a tool and carry out the upgrade. Point users to `run-pyupgrade` for direct Python upgrades. Mention `run-django-upgrade` only after confirming the target project uses Django.
+Start by explaining which skills are relevant to the user's goal and why. Use the Django eligibility check in the [mechanical upgrade workflow](references/workflow.md) before recommending `run-django-upgrade`.
+
+- **`run-pyupgrade`** applies known Python syntax and standard-library rewrites for the oldest Python version the upgraded project must support. Use it when raising that minimum or modernizing code within the current version range. For example, targeting Python 3.10 can turn `typing.Optional[str]` into `str | None`.
+- **`run-django-upgrade`** updates known Django API patterns for the oldest Django version the upgraded project must support. Use it on Django projects when raising that minimum or cleaning up obsolete API calls. For example, it can replace `force_text()` with `force_str()`.
+- **`scan-deprecations`** runs the project's documented full serial test suite and groups the deprecation warnings it observes into a Markdown report. Use it to get a baseline before upgrading or find warnings still emitted after applying mechanical rewrites. The stack traces help trace a warning to the code that triggered it.
+- **`fix-deprecations`** takes that report and works through the warning groups in reviewable batches. Use it when you already have a report and want to trace causes, fix project-owned calls, and rerun tests to verify the warnings are gone.
+
+Recommend a starting point based on what the user has. If they have a target Python or Django version, suggest the applicable rewrite. If they want to know what the suite warns about, suggest a scan. If they already have a deprecation report, suggest fixing a group from it. Explain how the skills can be combined when that helps the user's goal.
+
+For orientation requests, give the user the relevant skill names and explain what each will do. If they ask the guide to carry out a mechanical upgrade, use the [mechanical upgrade workflow](references/workflow.md).
