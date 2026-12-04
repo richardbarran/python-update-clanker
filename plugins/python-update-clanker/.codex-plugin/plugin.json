@@ -1,6 +1,6 @@
 {
   "name": "python-update-clanker",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Apply and review mechanical Python and Django upgrades.",
   "skills": "./skills/",
   "interface": {

@@ -56,6 +56,9 @@ Open Claude Code in the target checkout. Type `/` and select a skill, for exampl
 - `python-update-clanker:run-pyupgrade` starts a Python source modernization pass.
 - `python-update-clanker:run-django-upgrade` starts a Django API rewrite pass on a project that uses Django. The guide recommends pyupgrade for Python projects without Django.
 
+- `python-update-clanker:scan-deprecations` runs the documented serial test suite and writes a Markdown warning report.
+- `python-update-clanker:fix-deprecations` works through warning groups from a report and verifies the fixes.
+
 ## Project rules
 
 An optional **Upgrade rules** section in the target project's AGENTS.md can record custom path exclusions, documented check commands, tool order, and review preferences. The skill can also follow existing runbooks and contributor docs.
