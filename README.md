@@ -60,6 +60,23 @@ claude plugin install python-update-clanker@python-maintenance
 
 Open Claude Code in the target checkout. Type `/` and select a skill, for example `/python-update-clanker:upgrade-guide`.
 
+## Update the plugin
+
+If you installed the plugin from GitHub, run the commands for your client and then start a fresh session in your target checkout.
+
+### Codex
+
+```sh
+codex plugin marketplace upgrade python-maintenance
+```
+
+### Claude Code
+
+```sh
+claude plugin marketplace update python-maintenance
+claude plugin update python-update-clanker@python-maintenance
+```
+
 ## Project rules
 
 An optional **Upgrade rules** section in the target project's AGENTS.md can record custom path exclusions, documented check commands, tool order, and review preferences. The skill can also follow existing runbooks and contributor docs.
