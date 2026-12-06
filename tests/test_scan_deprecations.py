@@ -51,6 +51,11 @@ class ScanDeprecationsTest(unittest.TestCase):
         result = self.render()
         self.assertEqual(result.returncode, 0, result.stderr)
         report = (self.root / "report.md").read_text(encoding="utf-8")
+        self.assertTrue(report.startswith(
+            "# Deprecation report\n\n"
+            "Report generated with [python-update-clanker]"
+            "(https://github.com/richardbarran/python-update-clanker)\n"
+        ))
         self.assertIn("Occurrences: 3", report)
         self.assertEqual(report.count("test_sample.py:5"), 1)
 

@@ -108,7 +108,9 @@ def report(args):
             if occurrence["test"] and len(group["tests"]) < 3:
                 group["tests"].add(occurrence["test"])
 
-    lines = ["# Deprecation report", "", f"Revision: {args.revision}", "",
+    lines = ["# Deprecation report", "",
+             "Report generated with [python-update-clanker](https://github.com/richardbarran/python-update-clanker)",
+             "", f"Revision: {args.revision}", "",
              "Serial test command:", "", "    " + args.test_command.replace("\n", "\n    "), ""]
     if not groups:
         lines.extend(["No deprecation warnings captured.", ""])
