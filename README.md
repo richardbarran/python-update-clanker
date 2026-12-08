@@ -8,6 +8,16 @@ Modernize Python and Django code, find deprecation warnings, and fix them in rev
 
 Use this when planning an upgrade or returning to a project after a while. The guide explains which skills apply to your project and can coordinate mechanical rewrites when you ask it to run them.
 
+### `review-package-update` — Review a dependency upgrade
+
+Give the skill a PyPI distribution name and an optional target.
+
+- `review-package-update django` looks for the latest stable upgrade that works with the current Python and the other locked dependencies.
+- `review-package-update django next` reviews the next stable release in version order, even if it conflicts with the lock.
+- `review-package-update django 5.2.1` reviews that exact version if it is newer than the locked version and has a non-yanked PyPI file.
+
+The skill checks upstream release notes against the project's code and offers to show them with the report. The review leaves the target environment and lockfile untouched.
+
 ### `run-pyupgrade` — Modernize Python source
 
 The `run-pyupgrade` skill runs [pyupgrade](https://github.com/asottile/pyupgrade) on your project and guides you through reviewing and validating the changes. Pyupgrade automatically rewrites Python source to use newer syntax and standard-library APIs based on the oldest Python version your project supports. Use it when you raise your minimum Python version or want to modernize code for the version you already support. For example, if your project supports Python 3.10 and you run the tool on 3.12, choose 3.10.
@@ -35,10 +45,6 @@ Run the project's documented full serial test suite and get a Markdown report of
 ### `fix-deprecations` — Work through a warning report
 
 Start from an existing report. The skill traces the causes, proposes a reviewable scope, fixes project-owned calls, and reruns tests to check that the warnings have gone away. This lets you scan once and work through large reports in batches. For warnings caused by dependencies, it identifies the package and asks before changing versions.
-
-### `review-package-update` — Review the next dependency release
-
-Give the skill a PyPI distribution name. It checks the next stable release against the current uv lock and interpreter, then reviews upstream notes against the project's code. The review leaves the target environment and lockfile untouched.
 
 ## Install the plugin
 

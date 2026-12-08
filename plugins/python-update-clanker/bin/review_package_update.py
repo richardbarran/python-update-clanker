@@ -13,7 +13,13 @@ import sys
 from urllib.request import Request, urlopen
 
 from packaging.requirements import InvalidRequirement, Requirement
-from packaging.utils import canonicalize_name, parse_sdist_filename, parse_wheel_filename
+from packaging.utils import (
+    InvalidSdistFilename,
+    InvalidWheelFilename,
+    canonicalize_name,
+    parse_sdist_filename,
+    parse_wheel_filename,
+)
 from packaging.version import InvalidVersion, Version
 
 if sys.version_info >= (3, 11):
@@ -68,7 +74,7 @@ def parsed_line(line):
         return None  # uv also emits editable paths and index directives.
 
 
-def next_release(name, installed):
+def published_releases(name):
     request = Request(
         f"https://pypi.org/simple/{name}/",
         headers={"Accept": "application/vnd.pypi.simple.v1+json"},
@@ -81,15 +87,29 @@ def next_release(name, installed):
         if file["yanked"]:
             continue
         filename = file["filename"]
-        if filename.endswith(".whl"):
-            _, version, _, _ = parse_wheel_filename(filename)
-        elif filename.endswith((".tar.gz", ".zip")):
-            _, version = parse_sdist_filename(filename)
-        else:
+        try:
+            if filename.endswith(".whl"):
+                distribution, version, _, _ = parse_wheel_filename(filename)
+            elif filename.endswith((".tar.gz", ".zip")):
+                distribution, version = parse_sdist_filename(filename)
+            else:
+                continue
+        except (InvalidSdistFilename, InvalidWheelFilename):
             continue
-        if version > installed and not (version.is_prerelease or version.local):
-            versions.add(version)
-    return min(versions, default=None)
+        # A legacy suffix may parse as a version while changing the distribution name.
+        if distribution != name:
+            continue
+        versions.add(version)
+    return versions
+
+
+def target_version(value):
+    if value == "next":
+        return value
+    try:
+        return Version(value)
+    except InvalidVersion as error:
+        raise argparse.ArgumentTypeError("expected 'next' or a PEP 440 version") from error
 
 
 def extract_notes(entries, version):
@@ -102,16 +122,19 @@ def extract_notes(entries, version):
     return {"status": "missing"}
 
 
-def changelog(name, version):
+def release_notes(name, versions):
     # The discovery library is best effort. Preserve a usable result on lookup failure.
     try:
         with contextlib.redirect_stdout(sys.stderr):
             import changelogs
 
             entries = changelogs.get(name)
-        return extract_notes(entries, version)
     except Exception as error:
-        return {"status": "lookup_failed", "reason": str(error)}
+        return {
+            str(version): {"status": "lookup_failed", "reason": str(error)}
+            for version in versions
+        }
+    return {str(version): extract_notes(entries, version) for version in versions}
 
 
 def default_groups(project):
@@ -133,7 +156,32 @@ def requirements_with_candidate(lines, matches, version):
             yield line
 
 
-def review(name):
+def active_names(text, environment):
+    return {
+        canonicalize_name(req.name)
+        for line in text.splitlines()
+        if (req := parsed_line(line))
+        and (req.marker is None or req.marker.evaluate(environment))
+    }
+
+
+def check_candidate(version, lines, matches, python, compile_args, environment, locked_names):
+    requirements = "\n".join(requirements_with_candidate(lines, matches, version)) + "\n"
+    resolved = run_uv(
+        "pip", "compile", "-", *compile_args, "--python", python, "--no-python-downloads",
+        "--no-header", "--no-annotate", input_text=requirements,
+    )
+    if resolved.returncode:
+        reason = resolved.stderr.strip()
+        status = "cannot_install" if "No solution found" in reason else "unverified"
+        return {"status": status, "reason": reason}
+    return {
+        "status": "compatible",
+        "new_dependencies": sorted(active_names(resolved.stdout, environment) - locked_names),
+    }
+
+
+def review(name, target=None):
     if not Path("uv.lock").is_file():
         raise ValueError("uv.lock is missing. Create a current lockfile before reviewing.")
     python = uv_output("python", "find", "--no-python-downloads")
@@ -170,56 +218,64 @@ def review(name):
         "platform": environment["sys_platform"],
         "releases": {},
     }
-    version = next_release(name, installed)
-    if version is None:
-        report["status"] = "no_next_release"
+    published = published_releases(name)
+    stable = sorted(
+        version for version in published
+        if version > installed and not (version.is_prerelease or version.local)
+    )
+    if isinstance(target, Version):
+        if target <= installed or target not in published:
+            report["status"] = "invalid_target"
+            report["reason"] = (
+                f"{target} must be newer than {installed} and have a non-yanked PyPI file."
+            )
+            return report
+        candidates = [target]
+    elif not stable:
+        report["status"] = "no_next_release" if target == "next" else "no_newer_release"
         return report
+    else:
+        candidates = stable[:1] if target == "next" else reversed(stable)
 
-    requirements = "\n".join(requirements_with_candidate(lines, matches, version)) + "\n"
     with Path("pyproject.toml").open("rb") as file:
         project = tomllib.load(file)
     project_source = ["pyproject.toml"] if "project" in project else []
     group_args = [arg for group in default_groups(project) for arg in ("--group", group)]
-    resolved = run_uv(
-        "pip", "compile", "-", *project_source, "--python", python, "--no-python-downloads",
-        "--no-header", "--no-annotate", *group_args, input_text=requirements,
-    )
-    if resolved.returncode:
-        reason = resolved.stderr.strip()
-        status = "cannot_install" if "No solution found" in reason else "unverified"
-        compatibility = {"status": status, "reason": reason}
+    locked_names = active_names(exported, environment)
+    for version in candidates:
+        compatibility = check_candidate(
+            version, lines, matches, python, project_source + group_args, environment, locked_names
+        )
+        if target is not None or compatibility["status"] != "cannot_install":
+            break
+        report.setdefault("skipped", {})[str(version)] = compatibility["reason"]
     else:
-        def names(text):
-            return {
-                canonicalize_name(req.name)
-                for line in text.splitlines()
-                if (req := parsed_line(line))
-                and (req.marker is None or req.marker.evaluate(environment))
-            }
+        report["status"] = "no_compatible_release"
+        return report
 
-        compatibility = {
-            "status": "compatible",
-            "new_dependencies": sorted(names(resolved.stdout) - names(exported)),
-        }
-
-    report["releases"][str(version)] = {
-        "compatibility": compatibility,
-        "changelog": changelog(name, version),
-    }
+    report["target_version"] = str(version)
+    relevant = sorted({entry for entry in stable if entry < version} | {version})
+    for release, notes in release_notes(name, relevant).items():
+        report["releases"][release] = {"changelog": notes}
+    report["releases"][str(version)]["compatibility"] = compatibility
     return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", type=lambda name: canonicalize_name(name, validate=True))
+    parser.add_argument(
+        "target", nargs="?", type=target_version,
+        help="'next', an exact newer version, or omit for the latest compatible release",
+    )
     args = parser.parse_args()
     try:
-        report = review(args.package)
+        report = review(args.package, args.target)
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         print(json.dumps({"status": "unverified", "reason": str(error)}))
         return 1
     print(json.dumps(report, indent=2))
-    return 0
+    return int(report.get("status") == "invalid_target")
 
 
 if __name__ == "__main__":
