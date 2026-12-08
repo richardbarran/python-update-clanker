@@ -1,6 +1,6 @@
 # Python upgrade workflows
 
-These terms describe mechanical Python and Django upgrades across projects.
+These terms describe Python and Django upgrades and dependency reviews across projects.
 
 ## Language
 
@@ -27,3 +27,15 @@ A set of **warning occurrences** believed to share an underlying deprecation.
 
 **Deprecation report**
 A record of **warning groups** and the source locations identified during a test run, used to plan and review fixes.
+
+**Locked version**
+The version recorded for a package for the Python interpreter and platform under review.
+
+**Next release**
+The earliest stable release by version order above the **locked version** that has at least one distribution file available for ordinary installation.
+
+**Dependency compatibility**
+The ability to use the **next release** with the Python interpreter under review and keep the other packages at their **locked versions**. Additional dependencies may be needed.
+
+**Changelog assessment**
+A review of the **next release's** notes against the **target project's** code and configuration to identify breaking changes and uncertain impacts.

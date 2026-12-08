@@ -36,6 +36,10 @@ Run the project's documented full serial test suite and get a Markdown report of
 
 Start from an existing report. The skill traces the causes, proposes a reviewable scope, fixes project-owned calls, and reruns tests to check that the warnings have gone away. This lets you scan once and work through large reports in batches. For warnings caused by dependencies, it identifies the package and asks before changing versions.
 
+### `review-package-update` — Review the next dependency release
+
+Give the skill a PyPI distribution name. It checks the next stable release against the current uv lock and interpreter, then reviews upstream notes against the project's code. The review leaves the target environment and lockfile untouched.
+
 ## Install the plugin
 
 Applying rewrites requires Git, Python 3.9 or later, and `pipx` on PATH in the environment where the agent runs.
