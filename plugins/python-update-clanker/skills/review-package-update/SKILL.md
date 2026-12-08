@@ -41,5 +41,7 @@ Give one outcome for the target version:
   review finds no blocker. State the interpreter and platform assessed.
 
 List any new dependencies reported by the resolver. The result covers the
-current uv environment's lock selection and default dependency groups. End the
-report by offering to display the relevant changelog entries in the conversation.
+current uv environment's lock selection and default dependency groups.
+The check excludes the project's own dependency declarations. Describe a
+successful result as compatibility with the locked environment.
+End the report by offering to display the relevant changelog entries in the conversation.

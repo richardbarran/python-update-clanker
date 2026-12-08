@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10,<3.12"
-# dependencies = ["changelogs==0.15.0", "packaging>=24.2", "tomli; python_version < '3.11'"]
+# dependencies = ["changelogs==0.15.0", "packaging>=24.2"]
 # ///
 """Review one published upgrade against the current uv project resolution."""
 
@@ -21,12 +21,6 @@ from packaging.utils import (
     parse_wheel_filename,
 )
 from packaging.version import InvalidVersion, Version
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
-
 
 ENVIRONMENT_PROBE = """
 import json
@@ -137,14 +131,6 @@ def release_notes(name, versions):
     return {str(version): extract_notes(entries, version) for version in versions}
 
 
-def default_groups(project):
-    groups = project.get("tool", {}).get("uv", {}).get("default-groups", ["dev"])
-    declared = project.get("dependency-groups", {})
-    if groups == "all":
-        return list(declared)
-    return [group for group in groups if group in declared]
-
-
 def requirements_with_candidate(lines, matches, version):
     for line in lines:
         if line in matches:
@@ -165,10 +151,10 @@ def active_names(text, environment):
     }
 
 
-def check_candidate(version, lines, matches, python, compile_args, environment, locked_names):
+def check_candidate(version, lines, matches, python, environment, locked_names):
     requirements = "\n".join(requirements_with_candidate(lines, matches, version)) + "\n"
     resolved = run_uv(
-        "pip", "compile", "-", *compile_args, "--python", python, "--no-python-downloads",
+        "pip", "compile", "-", "--python", python, "--no-python-downloads",
         "--no-header", "--no-annotate", input_text=requirements,
     )
     if resolved.returncode:
@@ -187,7 +173,7 @@ def review(name, target=None):
     python = uv_output("python", "find", "--no-python-downloads")
     exported = uv_output(
         "export", "--locked", "--format", "requirements-txt",
-        "--no-hashes", "--no-header", "--no-annotate",
+        "--no-hashes", "--no-header", "--no-annotate", "--no-emit-project",
     )
     lines = exported.splitlines()
     result = subprocess.run(
@@ -237,14 +223,10 @@ def review(name, target=None):
     else:
         candidates = stable[:1] if target == "next" else reversed(stable)
 
-    with Path("pyproject.toml").open("rb") as file:
-        project = tomllib.load(file)
-    project_source = ["pyproject.toml"] if "project" in project else []
-    group_args = [arg for group in default_groups(project) for arg in ("--group", group)]
     locked_names = active_names(exported, environment)
     for version in candidates:
         compatibility = check_candidate(
-            version, lines, matches, python, project_source + group_args, environment, locked_names
+            version, lines, matches, python, environment, locked_names
         )
         if target is not None or compatibility["status"] != "cannot_install":
             break

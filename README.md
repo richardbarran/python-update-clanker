@@ -16,7 +16,7 @@ Give the skill a PyPI distribution name and an optional target.
 - `review-package-update django next` reviews the next stable release in version order, even if it conflicts with the lock.
 - `review-package-update django 5.2.1` reviews that exact version if it is newer than the locked version and has a non-yanked PyPI file.
 
-The skill checks upstream release notes against the project's code and offers to show them with the report. The review leaves the target environment and lockfile untouched.
+The resolver checks the candidate against the running Python and the other locked packages. The project's own dependency declarations are outside that check. The skill reviews upstream release notes against the project's code and offers to show them with the report. The review leaves the target environment and lockfile untouched.
 
 ### `run-pyupgrade` — Modernize Python source
 
