@@ -1,11 +1,10 @@
 # /// script
-# requires-python = ">=3.10,<3.12"
-# dependencies = ["changelogs==0.15.0", "packaging>=24.2"]
+# requires-python = ">=3.10"
+# dependencies = ["packaging>=24.2"]
 # ///
 """Review one published upgrade against the current uv project resolution."""
 
 import argparse
-import contextlib
 import json
 from pathlib import Path
 import subprocess
@@ -117,13 +116,20 @@ def extract_notes(entries, version):
 
 
 def release_notes(name, versions):
-    # The discovery library is best effort. Preserve a usable result on lookup failure.
+    # changelogs uses imp, which was removed in Python 3.12.
+    lookup = (
+        "import contextlib, json, sys\n"
+        "with contextlib.redirect_stdout(sys.stderr):\n"
+        "    import changelogs\n"
+        "    entries = changelogs.get(sys.argv[1])\n"
+        "print(json.dumps(entries))"
+    )
     try:
-        with contextlib.redirect_stdout(sys.stderr):
-            import changelogs
-
-            entries = changelogs.get(name)
-    except Exception as error:
+        entries = json.loads(uv_output(
+            "run", "--isolated", "--no-project", "--python", "3.10",
+            "--with", "changelogs==0.15.0", "python", "-c", lookup, name,
+        ))
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
         return {
             str(version): {"status": "lookup_failed", "reason": str(error)}
             for version in versions
