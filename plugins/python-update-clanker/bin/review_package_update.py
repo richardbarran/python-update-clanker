@@ -13,6 +13,8 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from urllib.error import HTTPError
+from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 
 from markdown_it import MarkdownIt
@@ -169,6 +171,43 @@ def extract_notes(content, name, versions):
     return notes
 
 
+def github_repository(name):
+    with urlopen(f"https://pypi.org/pypi/{name}/json", timeout=20) as response:
+        info = json.load(response)["info"]
+    links = info.get("project_urls") or {}
+    source_labels = {"source", "source code", "repository", "code", "github"}
+    preferred = [url for label, url in links.items() if label.lower() in source_labels]
+    for candidates in (preferred, [info.get("home_page"), *links.values()]):
+        repositories = set()
+        for url in filter(None, candidates):
+            parsed = urlsplit(url)
+            path = parsed.path.strip("/").removesuffix(".git")
+            if parsed.hostname == "github.com" and re.fullmatch(r"[\w.-]+/[\w.-]+", path):
+                repositories.add(path.lower())
+        if repositories:
+            return next(iter(repositories)) if len(repositories) == 1 else None
+    return None
+
+
+def github_release_notes(repository, version):
+    for tag in (f"v{version}", version):
+        request = Request(
+            f"https://api.github.com/repos/{repository}/releases/tags/{quote(tag, safe='')}",
+            headers={"Accept": "application/vnd.github+json"},
+        )
+        try:
+            with urlopen(request, timeout=20) as response:
+                release = json.load(response)
+        except HTTPError as error:
+            if error.code == 404:
+                continue
+            raise
+        return {
+            "status": "found", "text": release.get("body") or "", "url": release["html_url"],
+        }
+    return {"status": "missing", "reason": "GitHub has no release for either version tag."}
+
+
 def release_notes(name, versions):
     # changelogs uses imp, which was removed in Python 3.12.
     lookup = (
@@ -186,11 +225,28 @@ def release_notes(name, versions):
             "--with", "changelogs==0.15.0", "python", "-c", lookup, name,
         ))
     except (ValueError, OSError, subprocess.SubprocessError) as error:
-        return {
+        notes = {
             str(version): {"status": "lookup_failed", "reason": str(error)}
             for version in versions
         }
-    return extract_notes(result.get("content", ""), name, versions)
+    else:
+        notes = extract_notes(result.get("content", ""), name, versions)
+
+    pending = [version for version, entry in notes.items() if entry["status"] != "found"]
+    if not pending:
+        return notes
+    try:
+        repository = github_repository(name)
+        if repository is not None:
+            for version in pending:
+                entry = github_release_notes(repository, version)
+                if entry["status"] == "found" or notes[version]["status"] == "missing":
+                    notes[version] = entry
+    except (ValueError, OSError, HTTPException, KeyError) as error:
+        for version in pending:
+            if notes[version]["status"] != "found":
+                notes[version] = {"status": "lookup_failed", "reason": f"GitHub fallback: {error}"}
+    return notes
 
 
 def relax_target(project, name, version):

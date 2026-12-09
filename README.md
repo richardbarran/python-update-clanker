@@ -18,6 +18,8 @@ Give the skill a PyPI distribution name and an optional target.
 
 For `next` and exact targets, the dry run can relax the requested package's version bounds. The report lists any resulting companion package changes with their versions. The skill reviews release notes for the requested package and offers to show them with the report. The review leaves the target environment and lockfile untouched.
 
+When changelog discovery misses a release, the helper can fetch notes from a public GitHub release without a token.
+
 ### `run-pyupgrade` — Modernize Python source
 
 The `run-pyupgrade` skill runs [pyupgrade](https://github.com/asottile/pyupgrade) on your project and guides you through reviewing and validating the changes. Pyupgrade automatically rewrites Python source to use newer syntax and standard-library APIs based on the oldest Python version your project supports. Use it when you raise your minimum Python version or want to modernize code for the version you already support. For example, if your project supports Python 3.10 and you run the tool on 3.12, choose 3.10.
