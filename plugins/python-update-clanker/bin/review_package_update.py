@@ -5,6 +5,7 @@
 """Review one published upgrade against the current uv project resolution."""
 
 import argparse
+from http.client import HTTPException, IncompleteRead
 import json
 from pathlib import Path
 import subprocess
@@ -72,8 +73,15 @@ def published_releases(name):
         f"https://pypi.org/simple/{name}/",
         headers={"Accept": "application/vnd.pypi.simple.v1+json"},
     )
-    with urlopen(request, timeout=20) as response:
-        files = json.load(response)["files"]
+    attempts = 3
+    for attempt in range(attempts):
+        try:
+            with urlopen(request, timeout=20) as response:
+                files = json.load(response)["files"]
+            break
+        except IncompleteRead:
+            if attempt == attempts - 1:
+                raise
 
     versions = set()
     for file in files:
@@ -259,7 +267,7 @@ def main():
     args = parser.parse_args()
     try:
         report = review(args.package, args.target)
-    except (ValueError, OSError, subprocess.SubprocessError) as error:
+    except (ValueError, OSError, HTTPException, subprocess.SubprocessError) as error:
         print(json.dumps({"status": "unverified", "reason": str(error)}))
         return 1
     print(json.dumps(report, indent=2))
