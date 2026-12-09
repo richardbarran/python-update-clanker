@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["packaging>=24.2", "tomlkit"]
+# dependencies = ["markdown-it-py", "packaging>=24.2", "tomlkit"]
 # ///
 """Review one published upgrade against the current uv project resolution."""
 
@@ -15,6 +15,7 @@ import sys
 from tempfile import TemporaryDirectory
 from urllib.request import Request, urlopen
 
+from markdown_it import MarkdownIt
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.specifiers import SpecifierSet
 from packaging.utils import (
@@ -118,14 +119,54 @@ def target_version(value):
         raise argparse.ArgumentTypeError("expected 'next' or a PEP 440 version") from error
 
 
-def extract_notes(entries, version):
-    for heading, notes in entries.items():
+def extract_notes(content, name, versions):
+    # Markdown tokens exclude version-like body text, block quotes, and code fences.
+    tokens = MarkdownIt().parse(content)
+    headings = [
+        (token.tag, *token.map, "".join(
+            child.content for child in tokens[index + 1].children
+            if child.type in {"text", "code_inline"}
+        ))
+        for index, token in enumerate(tokens)
+        if token.type == "heading_open" and token.level == 0
+    ]
+    lines = content.splitlines(keepends=True)
+    targets = {version: str(version) for version in versions}
+    notes = {key: {"status": "missing"} for key in targets.values()}
+    prefix = r"[-_. ]+".join(re.escape(part) for part in name.split("-"))
+    title = re.compile(
+        rf"(?:{prefix}\s+)?(?:(?:version|release)\s+)?"
+        r"(?P<version>\S+?)(?:\s*[-–—:]?\s*\(?\d{4}-\d{2}-\d{2}\)?)?",
+        re.IGNORECASE,
+    )
+    releases = {}
+    for index, (_, _, _, heading) in enumerate(headings):
+        match = title.fullmatch(heading.strip())
+        if match is None:
+            continue
         try:
-            if Version(heading) == version:
-                return {"status": "found", "text": notes}
+            releases[index] = Version(match["version"])
         except InvalidVersion:
             continue
-    return {"status": "missing"}
+    for index, version in releases.items():
+        if version not in targets:
+            continue
+        level, _, start, _ = headings[index]
+        key = targets[version]
+        if notes[key]["status"] != "missing":
+            notes[key] = {"status": "suspect", "reason": "Multiple matching release headings."}
+            continue
+        end = next(
+            (
+                line for following, (next_level, line, _, _) in enumerate(
+                    headings[index + 1:], start=index + 1
+                )
+                if next_level <= level or following in releases
+            ),
+            len(lines),
+        )
+        notes[key] = {"status": "found", "text": "".join(lines[start:end]).strip()}
+    return notes
 
 
 def release_notes(name, versions):
@@ -134,11 +175,13 @@ def release_notes(name, versions):
         "import contextlib, json, sys\n"
         "with contextlib.redirect_stdout(sys.stderr):\n"
         "    import changelogs\n"
-        "    entries = changelogs.get(sys.argv[1])\n"
-        "print(json.dumps(entries))"
+        "    def raw_content(content, **kwargs):\n"
+        "        return {'content': content} if content else {}\n"
+        "    result = changelogs.get(sys.argv[1], functions={'parse': raw_content})\n"
+        "print(json.dumps(result))"
     )
     try:
-        entries = json.loads(uv_output(
+        result = json.loads(uv_output(
             "run", "--isolated", "--no-project", "--python", "3.10",
             "--with", "changelogs==0.15.0", "python", "-c", lookup, name,
         ))
@@ -147,7 +190,7 @@ def release_notes(name, versions):
             str(version): {"status": "lookup_failed", "reason": str(error)}
             for version in versions
         }
-    return {str(version): extract_notes(entries, version) for version in versions}
+    return extract_notes(result.get("content", ""), name, versions)
 
 
 def relax_target(project, name, version):
