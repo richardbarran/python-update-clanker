@@ -6,9 +6,11 @@ description: Review an exact, next, or latest compatible PyPI upgrade for a pack
 # Review a package update
 
 Accept a Python distribution name and an optional target. Omit the target to
-find the latest stable upgrade compatible with the current Python and locked
-dependencies. Pass `next` for the next stable release in version order, or
+find the latest stable upgrade that uv can resolve under the project's declared
+constraints. Pass `next` for the next stable release in version order, or
 pass an exact newer PEP 440 version published on PyPI with a non-yanked file.
+An explicit review relaxes any of the project's version bounds that exclude
+the requested package version for the dry run.
 
 From the target project's uv root, run
 `uv run --script /absolute/path/to/bin/review_package_update.py PACKAGE [TARGET]` using
@@ -40,8 +42,9 @@ Give one outcome for the target version:
 - **No blockers found** when dependency resolution succeeds and the changelog
   review finds no blocker. State the interpreter and platform assessed.
 
-List any new dependencies reported by the resolver. The result covers the
-current uv environment's lock selection and default dependency groups.
-The check excludes the project's own dependency declarations. Describe a
-successful result as compatibility with the locked environment.
+Report any relaxed requirements and list every companion change in the
+resolver output, including old and new versions, additions, and removals.
+Treat these as proposed dependency changes. Assess only the requested package's
+release notes. Leave companion package safety reviews to separate runs.
+The resolver checks the project's uv lock across its declared Python range.
 End the report by offering to display the relevant changelog entries in the conversation.

@@ -35,7 +35,7 @@ The version recorded for a package for the Python interpreter and platform under
 The earliest stable release by version order above the **locked version** that has at least one distribution file available for ordinary installation.
 
 **Dependency compatibility**
-The ability to use the **next release** with the Python interpreter under review and keep the other packages at their **locked versions**. Additional dependencies may be needed.
+The ability to resolve a target release within the project's Python range and applicable dependency constraints. Resolution may require companion package changes.
 
 **Changelog assessment**
 A review of the **next release's** notes against the **target project's** code and configuration to identify breaking changes and uncertain impacts.

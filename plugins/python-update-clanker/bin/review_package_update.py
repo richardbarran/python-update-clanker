@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["packaging>=24.2"]
+# dependencies = ["packaging>=24.2", "tomlkit"]
 # ///
 """Review one published upgrade against the current uv project resolution."""
 
@@ -8,11 +8,15 @@ import argparse
 from http.client import HTTPException, IncompleteRead
 import json
 from pathlib import Path
+import re
+import shutil
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from urllib.request import Request, urlopen
 
 from packaging.requirements import InvalidRequirement, Requirement
+from packaging.specifiers import SpecifierSet
 from packaging.utils import (
     InvalidSdistFilename,
     InvalidWheelFilename,
@@ -21,6 +25,7 @@ from packaging.utils import (
     parse_wheel_filename,
 )
 from packaging.version import InvalidVersion, Version
+import tomlkit
 
 ENVIRONMENT_PROBE = """
 import json
@@ -48,9 +53,9 @@ print(json.dumps({
 """
 
 
-def run_uv(*args, input_text=None):
+def run_uv(*args):
     return subprocess.run(
-        ["uv", *args], input=input_text, capture_output=True, text=True, timeout=180
+        ["uv", *args], capture_output=True, text=True, timeout=180
     )
 
 
@@ -145,39 +150,78 @@ def release_notes(name, versions):
     return {str(version): extract_notes(entries, version) for version in versions}
 
 
-def requirements_with_candidate(lines, matches, version):
-    for line in lines:
-        if line in matches:
-            requirement = matches[line]
-            extras = f"[{','.join(sorted(requirement.extras))}]" if requirement.extras else ""
-            marker = f" ; {requirement.marker}" if requirement.marker else ""
-            yield f"{requirement.name}{extras}=={version}{marker}"
-        else:
-            yield line
+def relax_target(project, name, version):
+    metadata = project.get("project", {})
+    uv = project.get("tool", {}).get("uv", {})
+    declarations = [
+        metadata.get("dependencies", []),
+        *metadata.get("optional-dependencies", {}).values(),
+        *project.get("dependency-groups", {}).values(),
+        uv.get("constraint-dependencies", []),
+    ]
+    relaxed = set()
+    for requirements in declarations:
+        for index, value in enumerate(requirements):
+            if not isinstance(value, str):
+                continue  # Dependency group includes are tables.
+            requirement = Requirement(value)
+            if (
+                canonicalize_name(requirement.name) == name
+                and requirement.specifier
+                and not requirement.specifier.contains(version, prereleases=True)
+            ):
+                requirement.specifier = SpecifierSet()
+                requirements[index] = str(requirement)
+                relaxed.add(value)
+    return sorted(relaxed)
 
 
-def active_names(text, environment):
-    return {
-        canonicalize_name(req.name)
-        for line in text.splitlines()
-        if (req := parsed_line(line))
-        and (req.marker is None or req.marker.evaluate(environment))
-    }
-
-
-def check_candidate(version, lines, matches, python, environment, locked_names):
-    requirements = "\n".join(requirements_with_candidate(lines, matches, version)) + "\n"
-    resolved = run_uv(
-        "pip", "compile", "-", "--python", python, "--no-python-downloads",
-        "--no-header", "--no-annotate", input_text=requirements,
+def check_candidate(name, version, python, explicit):
+    args = (
+        "lock", "--dry-run", "--upgrade-package", f"{name}=={version}",
+        "--python", python, "--no-python-downloads", "--color", "never",
     )
+    relaxed = []
+    root = Path.cwd()
+    if explicit:
+        project = tomlkit.parse((root / "pyproject.toml").read_text(encoding="utf-8"))
+        relaxed = relax_target(project, name, version)
+    if relaxed:
+        # Give uv the original lock preferences and project files with only the target bounds relaxed.
+        with TemporaryDirectory(prefix="package-review-") as directory:
+            shadow = Path(directory)
+            for entry in root.iterdir():
+                if entry.name not in {"pyproject.toml", "uv.lock", ".venv", ".git"}:
+                    (shadow / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
+            (shadow / "pyproject.toml").write_text(tomlkit.dumps(project), encoding="utf-8")
+            shutil.copyfile(root / "uv.lock", shadow / "uv.lock")
+            resolved = run_uv(*args, "--project", directory)
+    else:
+        resolved = run_uv(*args)
+
     if resolved.returncode:
         reason = resolved.stderr.strip()
         status = "cannot_install" if "No solution found" in reason else "unverified"
-        return {"status": status, "reason": reason}
+        return {"status": status, "reason": reason, "relaxed_requirements": relaxed}
+
+    changes = []
+    for line in resolved.stderr.splitlines():
+        match = re.fullmatch(r"(Update|Add|Remove) (\S+) (v.+)", line)
+        if match is None:
+            continue
+        action, package, versions = match.groups()
+        if canonicalize_name(package) == name:
+            continue
+        old, _, new = re.sub(r"\bv(?=\d)", "", versions).partition(" -> ")
+        changes.append({
+            "package": package,
+            "from": old if action != "Add" else None,
+            "to": (new if action == "Update" else old) if action != "Remove" else None,
+        })
     return {
-        "status": "compatible",
-        "new_dependencies": sorted(active_names(resolved.stdout, environment) - locked_names),
+        "status": "compatible_with_companion_changes" if changes else "compatible",
+        "companion_changes": changes,
+        "relaxed_requirements": relaxed,
     }
 
 
@@ -189,26 +233,25 @@ def review(name, target=None):
         "export", "--locked", "--format", "requirements-txt",
         "--no-hashes", "--no-header", "--no-annotate", "--no-emit-project",
     )
-    lines = exported.splitlines()
     result = subprocess.run(
         [python, "-c", ENVIRONMENT_PROBE],
         check=True, capture_output=True, text=True, timeout=20,
     )
     environment = json.loads(result.stdout)
-    matches = {}
-    for line in lines:
+    matches = []
+    for line in exported.splitlines():
         requirement = parsed_line(line)
         if requirement and canonicalize_name(requirement.name) == name and (
             requirement.marker is None or requirement.marker.evaluate(environment)
         ):
-            matches[line] = requirement
+            matches.append(requirement)
     versions = {
         spec.version
-        for requirement in matches.values()
+        for requirement in matches
         for spec in requirement.specifier
         if spec.operator == "=="
     }
-    if len(versions) != 1 or any(requirement.url for requirement in matches.values()):
+    if len(versions) != 1 or any(requirement.url for requirement in matches):
         raise ValueError(f"No unique registry version of {name} is locked for this environment.")
     installed = Version(versions.pop())
     report = {
@@ -237,11 +280,8 @@ def review(name, target=None):
     else:
         candidates = stable[:1] if target == "next" else reversed(stable)
 
-    locked_names = active_names(exported, environment)
     for version in candidates:
-        compatibility = check_candidate(
-            version, lines, matches, python, environment, locked_names
-        )
+        compatibility = check_candidate(name, version, python, explicit=target is not None)
         if target is not None or compatibility["status"] != "cannot_install":
             break
         report.setdefault("skipped", {})[str(version)] = compatibility["reason"]
