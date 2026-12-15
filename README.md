@@ -13,15 +13,15 @@ Use this when planning an upgrade or returning to a project after a while. The g
 Give the skill a PyPI distribution name and an optional target.
 
 - `review-package-update django` looks for the latest stable upgrade uv can resolve under the project's declared constraints.
-- `review-package-update django next` reviews the next stable release in version order, even if it conflicts with the lock.
+- `review-package-update django bump` reviews the next stable release in version order, even if it conflicts with the lock.
 - `review-package-update django 5.2.1` reviews that exact version if it is newer than the locked version and has a non-yanked PyPI file.
 
-For `next` and exact targets, the dry run can relax the requested package's version bounds. The report lists any resulting companion package changes with their versions. The skill reviews release notes for the requested package and offers to show them with the report. The review leaves the target environment and lockfile untouched.
+For `bump` and exact targets, the dry run can relax the requested package's version bounds. The report lists any resulting companion package changes with their versions. The skill reviews release notes for the requested package and offers to show them with the report. The review leaves the target environment and lockfile untouched.
 
 The skill also reviews projects that compile requirements with pip-tools. It passes each `.in` file to the helper, which checks it against the `.txt` file beside it.
 
 ```sh
-uv run --script /path/to/bin/review_package_update.py django next \
+uv run --script /path/to/bin/review_package_update.py django bump \
   --requirements requirements/prod.in --requirements requirements/dev.in
 ```
 

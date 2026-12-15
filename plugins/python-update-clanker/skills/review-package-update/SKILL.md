@@ -1,13 +1,13 @@
 ---
 name: review-package-update
-description: Review an exact, next, or latest compatible PyPI upgrade for a package locked in a uv project or pinned in pip-tools requirements files. Check dependency resolution and upstream release notes for changes that could break project code.
+description: Review the next stable release (bump), an exact version, or the latest compatible PyPI upgrade for a package locked in a uv project or pinned in pip-tools requirements files. Check dependency resolution and upstream release notes for changes that could break project code.
 ---
 
 # Review a package update
 
 Accept a Python distribution name and an optional target. Omit the target to
 find the latest stable upgrade that uv can resolve under the project's declared
-constraints. Pass `next` for the next stable release in version order, or
+constraints. Pass `bump` for the next stable release in version order, or
 pass an exact newer PEP 440 version published on PyPI with a non-yanked file.
 An explicit review relaxes any of the project's version bounds that exclude
 the requested package version for the dry run.

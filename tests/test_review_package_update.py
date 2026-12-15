@@ -141,9 +141,9 @@ class UvProjectReview(ReviewCase):
             {"status": "compatible", "companion_changes": [], "relaxed_requirements": []},
         )
 
-    def test_next_relaxes_the_requested_pin(self):
+    def test_bump_relaxes_the_requested_pin(self):
         self.lock("alpha==1.0")
-        report = self.review("alpha", "next")
+        report = self.review("alpha", "bump")
         self.assertEqual(report["target_version"], "1.1")
         compatibility = report["releases"]["1.1"]["compatibility"]
         self.assertEqual(compatibility["status"], "compatible")
@@ -178,7 +178,7 @@ class UvProjectReview(ReviewCase):
     def test_no_newer_release(self):
         self.lock("beta==2.0")
         self.assertEqual(self.review("beta")["status"], "no_newer_release")
-        self.assertEqual(self.review("beta", "next")["status"], "no_next_release")
+        self.assertEqual(self.review("beta", "bump")["status"], "no_next_release")
 
     def test_unusable_lock_is_unverified(self):
         self.assertIn("uv.lock is missing", self.review("alpha", code=1)["reason"])
@@ -197,14 +197,14 @@ class RequirementsReview(ReviewCase):
     def compatibility(self, report):
         return report["releases"][report["target_version"]]["compatibility"]
 
-    def test_next_relaxes_a_pin_in_an_included_file(self):
+    def test_bump_relaxes_a_pin_in_an_included_file(self):
         self.write({
             "requirements/prod.in": "Alpha[fast]==1.0  # keep in step\n",
             "requirements/prod.txt": "alpha[fast]==1.0  # via -r prod.in\nbeta==1.0\n",
             "requirements/local.in": "-r prod.in\n",
             "requirements/local.txt": f"alpha[fast]==1.0 \\\n    --hash=sha256:{'0' * 64}\nbeta==1.0\n",
         })
-        report = self.review("alpha", "next", "--requirements", "requirements/local.in")
+        report = self.review("alpha", "bump", "--requirements", "requirements/local.in")
         self.assertEqual(report["locked_versions"], {"requirements/local.in": "1.0"})
         self.assertEqual(report["target_version"], "1.1")
         self.assertEqual(self.compatibility(report), {
@@ -313,10 +313,10 @@ class RequirementsReview(ReviewCase):
         current = ".".join(map(str, sys.version_info[:2]))
         pins = "alpha==1.0\nbeta==1.0\n"
         self.write({"base.in": "alpha==1.0\n", "base.txt": header.format(current) + pins})
-        report = self.review("alpha", "next", "--requirements", "base.in")
+        report = self.review("alpha", "bump", "--requirements", "base.in")
         self.assertTrue(report["python"].startswith(f"{current}."))
         self.write({"base.txt": header.format("3.99") + pins})
-        report = self.review("alpha", "next", "--requirements", "base.in", code=1)
+        report = self.review("alpha", "bump", "--requirements", "base.in", code=1)
         self.assertIn("3.99", report["reason"])
 
     def test_unusable_inputs_are_unverified(self):
