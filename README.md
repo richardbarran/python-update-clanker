@@ -27,7 +27,7 @@ uv run --script /path/to/bin/review_package_update.py django next \
 
 List a file before any that use its compiled output. Both kinds of project need uv installed.
 
-When changelog discovery misses a release, the helper can fetch notes from a public GitHub release without a token.
+When changelog discovery misses a release, the helper can fetch notes from a public GitHub release without a token. If that also fails, it reads the changelog shipped in the target version's source archive on PyPI, without extracting the archive or running its code. Any release still missing notes has a reason in the report.
 
 ### `run-pyupgrade` — Modernize Python source
 

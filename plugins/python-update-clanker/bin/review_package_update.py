@@ -6,17 +6,21 @@
 
 import argparse
 from http.client import HTTPException, IncompleteRead
+from io import BytesIO
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
 from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
+from zipfile import BadZipFile, ZipFile
+import zlib
 
 from markdown_it import MarkdownIt
 from packaging.requirements import InvalidRequirement, Requirement
@@ -59,6 +63,12 @@ print(json.dumps({
 
 # pip-compile leaves these out of its output unless told otherwise.
 PIP_TOOLS_OMITS = {"distribute", "pip", "setuptools"}
+
+CHANGELOG_FILE = re.compile(
+    r"(?:changes|change[-_]?log|history|news|release[-_]?notes)(?:[-_.][\w.-]+)?", re.IGNORECASE
+)
+CHANGELOG_SUFFIXES = {"", ".markdown", ".md", ".rst", ".txt"}
+MAX_SDIST_BYTES = 100 * 1024 * 1024
 
 
 def run_uv(*args, env=None):
@@ -142,8 +152,10 @@ def extract_notes(content, name, versions):
     notes = {key: {"status": "missing"} for key in targets.values()}
     prefix = r"[-_. ]+".join(re.escape(part) for part in name.split("-"))
     title = re.compile(
+        r"(?:(?:changes|changelog)\s+(?:(?:in|for)\s+)?)?"
         rf"(?:{prefix}\s+)?(?:(?:version|release)\s+)?"
-        r"(?P<version>\S+?)(?:\s*[-–—:]?\s*\(?\d{4}-\d{2}-\d{2}\)?)?",
+        r"(?P<version>\S+?)(?:\s*[-–—:]?\s*\(?"
+        r"(?:\d{4}-\d{2}-\d{2}|\d{4}/\d{1,2}/\d{1,2}|\d{1,2}/\d{1,2}/\d{4})\)?)?",
         re.IGNORECASE,
     )
     releases = {}
@@ -213,6 +225,72 @@ def github_release_notes(repository, version):
     return {"status": "missing", "reason": "GitHub has no release for either version tag."}
 
 
+def sdist_changelogs(archive, filename):
+    """Read changelogs at the root or in a docs directory, without extracting the archive."""
+    def is_changelog(path):
+        path = PurePosixPath(path)
+        directories = path.parts[1:-1]  # The first part is the NAME-VERSION directory.
+        return (
+            CHANGELOG_FILE.fullmatch(path.name) is not None
+            and path.suffix.lower() in CHANGELOG_SUFFIXES
+            and (not directories or directories in {("doc",), ("docs",)})
+        )
+
+    if filename.endswith(".zip"):
+        with ZipFile(BytesIO(archive)) as source:
+            contents = {
+                path: source.read(path) for path in source.namelist() if is_changelog(path)
+            }
+    else:
+        with tarfile.open(fileobj=BytesIO(archive)) as source:
+            contents = {
+                member.name: source.extractfile(member).read()
+                for member in source if member.isfile() and is_changelog(member.name)
+            }
+    return {
+        path: contents[path].decode("utf-8", errors="replace")
+        for path in sorted(contents, key=lambda path: (path.count("/"), path))
+    }
+
+
+def sdist_release_notes(name, target, versions):
+    """Look for every version in the changelogs that the target's source archive ships."""
+    def missing(reason):
+        return {str(version): {"status": "missing", "reason": reason} for version in versions}
+
+    with urlopen(f"https://pypi.org/pypi/{name}/{target}/json", timeout=20) as response:
+        files = json.load(response)["urls"]
+    sdist = next((file for file in files if file["packagetype"] == "sdist"), None)
+    if sdist is None:
+        return missing(f"PyPI has no source archive for {target}.")
+    if sdist["size"] > MAX_SDIST_BYTES:
+        return missing(f"The {target} source archive is too large to search.")
+    with urlopen(sdist["url"], timeout=60) as response:
+        archive = response.read()
+    changelogs = sdist_changelogs(archive, sdist["filename"])
+    if not changelogs:
+        return missing(f"The {target} source archive has no changelog file.")
+
+    notes = missing(
+        f"No heading matches this version in {', '.join(changelogs)} from the source archive."
+    )
+    for path, content in changelogs.items():
+        for version, entry in extract_notes(content, name, versions).items():
+            if entry["status"] != "missing":
+                entry |= {"file": path, "url": f"https://pypi.org/project/{name}/{target}/#files"}
+                notes[version] = better_notes(notes[version], entry)
+    return notes
+
+
+def better_notes(current, new):
+    """Prefer the more useful entry, and keep both reasons when neither source had notes."""
+    ranks = ["missing", "lookup_failed", "suspect", "found"]
+    best = max(current, new, key=lambda entry: ranks.index(entry["status"]))
+    if best["status"] in {"missing", "lookup_failed"}:
+        return best | {"reason": f"{current['reason']} {new['reason']}"}
+    return best
+
+
 def release_notes(name, versions):
     # changelogs uses imp, which was removed in Python 3.12.
     lookup = (
@@ -235,22 +313,49 @@ def release_notes(name, versions):
             for version in versions
         }
     else:
-        notes = extract_notes(result.get("content", ""), name, versions)
+        content = result.get("content", "")
+        reason = (
+            "No heading matches this version in the linked changelog." if content
+            else "No changelog was found through the project's links."
+        )
+        notes = {
+            version: {"reason": reason} | entry if entry["status"] == "missing" else entry
+            for version, entry in extract_notes(content, name, versions).items()
+        }
 
-    pending = [version for version, entry in notes.items() if entry["status"] != "found"]
-    if not pending:
-        return notes
-    try:
-        repository = github_repository(name)
-        if repository is not None:
-            for version in pending:
-                entry = github_release_notes(repository, version)
-                if entry["status"] == "found" or notes[version]["status"] == "missing":
-                    notes[version] = entry
-    except (ValueError, OSError, HTTPException, KeyError) as error:
-        for version in pending:
-            if notes[version]["status"] != "found":
-                notes[version] = {"status": "lookup_failed", "reason": f"GitHub fallback: {error}"}
+    def pending():
+        return [version for version in versions if notes[str(version)]["status"] != "found"]
+
+    def merge(entries):
+        for version, entry in entries.items():
+            notes[version] = better_notes(notes[version], entry)
+
+    def merge_failure(source, error):
+        merge({
+            str(version): {"status": "lookup_failed", "reason": f"{source}: {error}"}
+            for version in pending()
+        })
+
+    if pending():
+        try:
+            repository = github_repository(name)
+            for version in pending():
+                merge({str(version): (
+                    github_release_notes(repository, str(version)) if repository else {
+                        "status": "missing",
+                        "reason": "PyPI metadata does not link to a single GitHub repository.",
+                    }
+                )})
+        except (ValueError, OSError, HTTPException, KeyError) as error:
+            merge_failure("GitHub fallback", error)
+    if pending():
+        try:
+            merge(sdist_release_notes(name, max(versions), pending()))
+        except (
+            ValueError, OSError, HTTPException, KeyError,
+            tarfile.TarError, BadZipFile, EOFError, zlib.error,
+        ) as error:
+            merge_failure("Source archive fallback", error)
     return notes
 
 

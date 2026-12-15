@@ -9,9 +9,11 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tarfile
 from tempfile import TemporaryDirectory
 import unittest
 from unittest import mock
+from urllib.error import HTTPError
 from zipfile import ZipFile
 
 
@@ -333,6 +335,162 @@ class RequirementsReview(ReviewCase):
             with self.subTest(package=package, name=name):
                 report = self.review(package, "--requirements", name, code=1)
                 self.assertIn(reason, report["reason"])
+
+
+@unittest.skipIf(MISSING, f"missing {', '.join(MISSING)}; see docs/contributing.md")
+class ReleaseNotesTest(unittest.TestCase):
+    CHANGES = (
+        "CHANGES\n=======\n\n"
+        "CHANGES  1.2   12/05/2026\n---------------------------\n    * second\n\n"
+        "CHANGES  1.1   27/04/2026\n---------------------------\n    * first\n"
+    )
+
+    def notes(self, *versions, linked="", info=None, files=None, responses=None, suffix=".tar.gz"):
+        """Look up alpha's notes with every network response replaced."""
+        filename = f"alpha-{versions[-1]}{suffix}"
+        archive = self.archive(files, suffix) if isinstance(files, dict) else files
+        pages = {
+            "https://pypi.org/pypi/alpha/json": json.dumps({"info": info or {}}).encode(),
+            f"https://pypi.org/pypi/alpha/{versions[-1]}/json": json.dumps({"urls": [] if (
+                archive is None
+            ) else [{
+                "packagetype": "sdist", "filename": filename,
+                "size": len(archive), "url": "https://files.example/sdist",
+            }]}).encode(),
+            "https://files.example/sdist": archive,
+            **(responses or {}),
+        }
+        self.requested = []
+
+        def urlopen(request, timeout):
+            url = getattr(request, "full_url", request)
+            self.requested.append(url)
+            if url not in pages:
+                raise HTTPError(url, 404, "Not Found", None, None)
+            if isinstance(pages[url], Exception):
+                raise pages[url]
+            return io.BytesIO(pages[url])
+
+        content = {"content": linked} if linked else {}
+        with (
+            mock.patch.object(reviewer, "urlopen", urlopen),
+            mock.patch.object(reviewer, "uv_output", lambda *args: json.dumps(content)),
+        ):
+            return reviewer.release_notes("alpha", [reviewer.Version(v) for v in versions])
+
+    def archive(self, files, suffix):
+        buffer = io.BytesIO()
+        if suffix == ".zip":
+            with ZipFile(buffer, "w") as archive:
+                for name, text in files.items():
+                    archive.writestr(name, text)
+        else:
+            with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+                for name, text in files.items():
+                    member = tarfile.TarInfo(name)
+                    member.size = len(text.encode())
+                    archive.addfile(member, io.BytesIO(text.encode()))
+        return buffer.getvalue()
+
+    def test_heading_formats(self):
+        for heading in (
+            "1.2", "v1.2", "alpha 1.2", "Version 1.2 (2026-05-12)", "1.2 - 2026-05-12",
+            "CHANGES  1.2   12/05/2026", "Changelog 1.2", "Changes in alpha 1.2",
+            "Changes for version 1.2", "1.2 (2026/05/12)", "1.2: 5/12/2026",
+        ):
+            with self.subTest(heading=heading):
+                notes = reviewer.extract_notes(
+                    f"# {heading}\n\nfixed\n", "alpha", [reviewer.Version("1.2")]
+                )
+                self.assertEqual(notes["1.2"]["status"], "found")
+        for heading in ("Changes", "Changes since 1.2", "beta 1.2", "1.2 12/05"):
+            with self.subTest(heading=heading):
+                notes = reviewer.extract_notes(
+                    f"# {heading}\n\nfixed\n", "alpha", [reviewer.Version("1.2")]
+                )
+                self.assertEqual(notes["1.2"]["status"], "missing")
+
+    def test_source_archive_supplies_notes(self):
+        for suffix in (".tar.gz", ".zip"):
+            with self.subTest(suffix=suffix):
+                notes = self.notes(
+                    "1.1", "1.2", files={"alpha-1.2/CHANGES.md": self.CHANGES}, suffix=suffix
+                )
+                self.assertEqual([entry["status"] for entry in notes.values()], ["found"] * 2)
+                self.assertIn("* first", notes["1.1"]["text"])
+                self.assertNotIn("* first", notes["1.2"]["text"])
+                self.assertEqual(notes["1.1"]["file"], "alpha-1.2/CHANGES.md")
+                self.assertEqual(
+                    notes["1.1"]["url"], "https://pypi.org/project/alpha/1.2/#files"
+                )
+
+    def test_source_archive_ignores_unrelated_files(self):
+        notes = self.notes("1.2", files={
+            "alpha-1.2/src/alpha/CHANGES.md": self.CHANGES,
+            "alpha-1.2/history.py": self.CHANGES,
+            "alpha-1.2/newsletter.md": self.CHANGES,
+        })
+        self.assertEqual(notes["1.2"]["status"], "missing")
+        self.assertIn("has no changelog file", notes["1.2"]["reason"])
+
+    def test_source_archive_prefers_the_root_changelog(self):
+        notes = self.notes("1.1", "1.2", files={
+            "alpha-1.2/docs/changelog.rst": "1.1\n---\n\ndocs\n\n1.2\n---\n\ndocs\n",
+            "alpha-1.2/NEWS": "1.2\n---\n\nroot\n",
+        })
+        self.assertEqual(notes["1.1"]["file"], "alpha-1.2/docs/changelog.rst")
+        self.assertEqual(notes["1.2"]["file"], "alpha-1.2/NEWS")
+
+    def test_source_archive_is_the_last_resort(self):
+        notes = self.notes("1.2", linked="# 1.2\n\nlinked\n")
+        self.assertIn("linked", notes["1.2"]["text"])
+        self.assertEqual(self.requested, [])
+
+        release = {"body": "from GitHub", "html_url": "https://github.com/a/alpha/releases/v1.2"}
+        notes = self.notes(
+            "1.2", info={"project_urls": {"Source": "https://github.com/a/alpha"}},
+            responses={
+                "https://api.github.com/repos/a/alpha/releases/tags/v1.2":
+                    json.dumps(release).encode(),
+            },
+        )
+        self.assertEqual(notes["1.2"]["text"], "from GitHub")
+        self.assertNotIn("https://pypi.org/pypi/alpha/1.2/json", self.requested)
+
+    def test_missing_notes_explain_each_lookup(self):
+        reason = self.notes("1.2")["1.2"]["reason"]
+        self.assertIn("No changelog was found through the project's links.", reason)
+        self.assertIn("does not link to a single GitHub repository", reason)
+        self.assertIn("no source archive for 1.2", reason)
+
+        reason = self.notes(
+            "1.3", linked="# 1.2\n", files={"alpha-1.3/CHANGES.md": self.CHANGES},
+            info={"home_page": "https://github.com/a/alpha"},
+        )["1.3"]["reason"]
+        self.assertIn("No heading matches this version in the linked changelog.", reason)
+        self.assertIn("GitHub has no release", reason)
+        self.assertIn("No heading matches this version in alpha-1.3/CHANGES.md", reason)
+
+    def test_failed_lookups_are_reported(self):
+        entry = self.notes("1.2", files=b"not an archive")["1.2"]
+        self.assertEqual(entry["status"], "lookup_failed")
+        self.assertIn("Source archive fallback", entry["reason"])
+
+        # A failed GitHub lookup does not stop the source archive from supplying the notes.
+        broken = {"https://pypi.org/pypi/alpha/json": OSError("timed out")}
+        entry = self.notes("1.2", responses=broken)["1.2"]
+        self.assertEqual(entry["status"], "lookup_failed")
+        self.assertIn("GitHub fallback: timed out", entry["reason"])
+        entry = self.notes(
+            "1.2", responses=broken, files={"alpha-1.2/CHANGES.md": self.CHANGES}
+        )["1.2"]
+        self.assertEqual(entry["status"], "found")
+
+    def test_oversized_source_archive_is_not_downloaded(self):
+        with mock.patch.object(reviewer, "MAX_SDIST_BYTES", 1):
+            notes = self.notes("1.2", files={"alpha-1.2/CHANGES.md": self.CHANGES})
+        self.assertIn("too large", notes["1.2"]["reason"])
+        self.assertNotIn("https://files.example/sdist", self.requested)
 
 
 if __name__ == "__main__":
