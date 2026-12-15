@@ -249,6 +249,28 @@ def release_notes(name, versions):
     return notes
 
 
+def probe_environment(python):
+    result = subprocess.run(
+        [python, "-c", ENVIRONMENT_PROBE],
+        check=True, capture_output=True, text=True, timeout=20,
+    )
+    return json.loads(result.stdout)
+
+
+def failed_resolution(resolved, relaxed):
+    reason = resolved.stderr.strip()
+    status = "cannot_install" if "No solution found" in reason else "unverified"
+    return {"status": status, "reason": reason, "relaxed_requirements": relaxed}
+
+
+def successful_resolution(changes, relaxed):
+    return {
+        "status": "compatible_with_companion_changes" if changes else "compatible",
+        "companion_changes": changes,
+        "relaxed_requirements": relaxed,
+    }
+
+
 def relax_target(project, name, version):
     metadata = project.get("project", {})
     uv = project.get("tool", {}).get("uv", {})
@@ -299,9 +321,7 @@ def check_candidate(name, version, python, explicit):
         resolved = run_uv(*args)
 
     if resolved.returncode:
-        reason = resolved.stderr.strip()
-        status = "cannot_install" if "No solution found" in reason else "unverified"
-        return {"status": status, "reason": reason, "relaxed_requirements": relaxed}
+        return failed_resolution(resolved, relaxed)
 
     changes = []
     for line in resolved.stderr.splitlines():
@@ -317,14 +337,11 @@ def check_candidate(name, version, python, explicit):
             "from": old if action != "Add" else None,
             "to": (new if action == "Update" else old) if action != "Remove" else None,
         })
-    return {
-        "status": "compatible_with_companion_changes" if changes else "compatible",
-        "companion_changes": changes,
-        "relaxed_requirements": relaxed,
-    }
+    return successful_resolution(changes, relaxed)
 
 
-def review(name, target=None):
+def locked_project(name):
+    """Return the version in uv.lock with the interpreter and environment it applies to."""
     if not Path("uv.lock").is_file():
         raise ValueError("uv.lock is missing. Create a current lockfile before reviewing.")
     python = uv_output("python", "find", "--no-python-downloads")
@@ -332,11 +349,7 @@ def review(name, target=None):
         "export", "--locked", "--format", "requirements-txt",
         "--no-hashes", "--no-header", "--no-annotate", "--no-emit-project",
     )
-    result = subprocess.run(
-        [python, "-c", ENVIRONMENT_PROBE],
-        check=True, capture_output=True, text=True, timeout=20,
-    )
-    environment = json.loads(result.stdout)
+    environment = probe_environment(python)
     matches = []
     for line in exported.splitlines():
         requirement = parsed_line(line)
@@ -352,7 +365,11 @@ def review(name, target=None):
     }
     if len(versions) != 1 or any(requirement.url for requirement in matches):
         raise ValueError(f"No unique registry version of {name} is locked for this environment.")
-    installed = Version(versions.pop())
+    return Version(versions.pop()), python, environment
+
+
+def review(name, target=None):
+    installed, python, environment = locked_project(name)
     report = {
         "package": name,
         "locked_version": str(installed),
