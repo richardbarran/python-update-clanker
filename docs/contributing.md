@@ -24,10 +24,12 @@ claude plugin validate .
 claude plugin validate ./plugins/python-update-clanker
 ```
 
+Add or update tests for new features, behavior changes, and bug fixes.
+Run the complete test suite before submitting changes.
 
-Run the integration tests. The package review tests need uv and the helper's
-dependencies, which uv downloads on the first run. The tests themselves use no
-network access or installed upgrade tools:
+Run the following command from the repository root. The package review tests
+need uv and the helper's dependencies, which uv downloads on the first run.
+The tests themselves use no network access or installed upgrade tools.
 
 ```sh
 uv run --no-project --with markdown-it-py --with "packaging>=24.2" --with tomlkit \

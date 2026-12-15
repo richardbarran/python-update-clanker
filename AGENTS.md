@@ -1,5 +1,12 @@
 # Contributor instructions
 
+## Testing
+
+Add or update tests for new features, behavior changes, and bug fixes.
+Run the complete test suite before submitting changes. Use the uv command in
+[the contributing guide](docs/contributing.md#validation) to include the
+package review tests.
+
 ## Plugin version on push
 
 When the user asks to push code, check the commits that will be
