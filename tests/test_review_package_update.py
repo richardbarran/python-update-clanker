@@ -486,6 +486,34 @@ class ReleaseNotesTest(unittest.TestCase):
         )["1.2"]
         self.assertEqual(entry["status"], "found")
 
+    def test_download_exceeds_reported_size(self):
+        with mock.patch.object(reviewer, "MAX_SDIST_BYTES", 10):
+            notes = self.notes("1.2", files=b"small", responses={
+                "https://files.example/sdist": b"x" * 11,
+            })
+        self.assertIn("too large", notes["1.2"]["reason"])
+
+    def test_changelog_size_limits(self):
+        size = len(self.CHANGES.encode())
+        for suffix in (".tar.gz", ".zip"):
+            for count, individual, total, expected in (
+                (1, size - 1, size * 2, "lookup_failed"),
+                (2, size, size * 2 - 1, "lookup_failed"),
+                (2, size, size * 2, "found"),
+            ):
+                with (
+                    self.subTest(suffix=suffix, individual=individual, total=total),
+                    mock.patch.object(reviewer, "MAX_CHANGELOG_BYTES", individual),
+                    mock.patch.object(reviewer, "MAX_TOTAL_CHANGELOG_BYTES", total),
+                ):
+                    files = {"alpha-1.2/CHANGES.md": self.CHANGES}
+                    if count == 2:
+                        files["alpha-1.2/docs/NEWS"] = self.CHANGES
+                    entry = self.notes("1.2", files=files, suffix=suffix)["1.2"]
+                    self.assertEqual(entry["status"], expected)
+                    if expected == "lookup_failed":
+                        self.assertIn("changelog size limit", entry["reason"])
+
     def test_oversized_source_archive_is_not_downloaded(self):
         with mock.patch.object(reviewer, "MAX_SDIST_BYTES", 1):
             notes = self.notes("1.2", files={"alpha-1.2/CHANGES.md": self.CHANGES})

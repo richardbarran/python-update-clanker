@@ -69,6 +69,8 @@ CHANGELOG_FILE = re.compile(
 )
 CHANGELOG_SUFFIXES = {"", ".markdown", ".md", ".rst", ".txt"}
 MAX_SDIST_BYTES = 100 * 1024 * 1024
+MAX_CHANGELOG_BYTES = 5 * 1024 * 1024
+MAX_TOTAL_CHANGELOG_BYTES = 10 * 1024 * 1024
 
 
 def run_uv(*args, env=None):
@@ -236,19 +238,35 @@ def sdist_changelogs(archive, filename):
             and (not directories or directories in {("doc",), ("docs",)})
         )
 
+    contents = {}
+    remaining = MAX_TOTAL_CHANGELOG_BYTES
+
+    def read_changelog(path, size, stream):
+        nonlocal remaining
+        limit = min(MAX_CHANGELOG_BYTES, remaining)
+        scope = "combined" if remaining < MAX_CHANGELOG_BYTES else "individual"
+        if size > limit:
+            raise ValueError(f"{path} exceeds the {scope} changelog size limit.")
+        data = stream.read(limit + 1)
+        if len(data) > limit:
+            raise ValueError(f"{path} exceeds the {scope} changelog size limit.")
+        remaining -= len(data)
+        contents[path] = data.decode("utf-8", errors="replace")
+
     if filename.endswith(".zip"):
         with ZipFile(BytesIO(archive)) as source:
-            contents = {
-                path: source.read(path) for path in source.namelist() if is_changelog(path)
-            }
+            for member in source.infolist():
+                if not member.is_dir() and is_changelog(member.filename):
+                    with source.open(member) as stream:
+                        read_changelog(member.filename, member.file_size, stream)
     else:
         with tarfile.open(fileobj=BytesIO(archive)) as source:
-            contents = {
-                member.name: source.extractfile(member).read()
-                for member in source if member.isfile() and is_changelog(member.name)
-            }
+            for member in source:
+                if member.isfile() and is_changelog(member.name):
+                    with source.extractfile(member) as stream:
+                        read_changelog(member.name, member.size, stream)
     return {
-        path: contents[path].decode("utf-8", errors="replace")
+        path: contents[path]
         for path in sorted(contents, key=lambda path: (path.count("/"), path))
     }
 
@@ -266,7 +284,9 @@ def sdist_release_notes(name, target, versions):
     if sdist["size"] > MAX_SDIST_BYTES:
         return missing(f"The {target} source archive is too large to search.")
     with urlopen(sdist["url"], timeout=60) as response:
-        archive = response.read()
+        archive = response.read(MAX_SDIST_BYTES + 1)
+    if len(archive) > MAX_SDIST_BYTES:
+        return missing(f"The {target} source archive is too large to search.")
     changelogs = sdist_changelogs(archive, sdist["filename"])
     if not changelogs:
         return missing(f"The {target} source archive has no changelog file.")
