@@ -1,6 +1,6 @@
 ---
 name: review-package-update
-description: Review an exact, next, or latest compatible PyPI upgrade for a package locked in a uv project. Check dependency resolution and upstream release notes for changes that could break project code.
+description: Review an exact, next, or latest compatible PyPI upgrade for a package locked in a uv project or pinned in pip-tools requirements files. Check dependency resolution and upstream release notes for changes that could break project code.
 ---
 
 # Review a package update
@@ -17,6 +17,34 @@ From the target project's uv root, run
 the plugin's `bin` directory, two levels above this skill directory. uv runs the
 helper with isolated tooling dependencies. The review leaves the target
 environment, lockfile, and source files untouched.
+
+## Projects that use pip-tools
+
+If the project compiles `.in` files with pip-tools, add `--requirements FILE.in`.
+The compiled `.txt` file must sit beside it under the same name. uv must still be
+installed. Run the helper on the platform the files are compiled for, because it
+checks only that platform and the Python version in the compiled header.
+
+Find the files from the project's dependency docs. Repeat the option for files
+that are installed separately, such as production and development. List a file
+before any that use its compiled output, for example through `-c prod.txt`. Each
+file is resolved separately against its own pins.
+
+- Without a target, the helper relaxes only an exact pin on the requested package
+  and keeps declared ranges. The result can be a major upgrade.
+- `locked_versions` replaces `locked_version` and gives the version in each file.
+  Releases start from the oldest.
+- `compatibility` has an overall `status` and a `requirements` entry for each
+  file. `not_used` means the file does not include the package, and
+  `already_satisfied` means it has the target version or newer.
+- Other direct pins stay fixed. When one causes the conflict, name it and suggest
+  reviewing the two upgrades together.
+- If the compiled file is stale, have the user recompile it with the project's
+  documented command.
+
+Report the outcome for each file when they differ.
+
+## Assess the result
 
 Use `locked_version`, `target_version`, and the version-keyed `releases` in the
 JSON output. Report an invalid target with its reason. Distinguish no newer stable
@@ -48,5 +76,5 @@ Report any relaxed requirements and list every companion change in the
 resolver output, including old and new versions, additions, and removals.
 Treat these as proposed dependency changes. Assess only the requested package's
 release notes. Leave companion package safety reviews to separate runs.
-The resolver checks the project's uv lock across its declared Python range.
+For a uv project, the resolver checks the lock across its declared Python range.
 End the report by offering to display the relevant changelog entries in the conversation.

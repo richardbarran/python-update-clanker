@@ -191,5 +191,149 @@ class UvProjectReview(ReviewCase):
         self.assertIn("No unique registry version", self.review("alpha", code=1)["reason"])
 
 
+class RequirementsReview(ReviewCase):
+    def compatibility(self, report):
+        return report["releases"][report["target_version"]]["compatibility"]
+
+    def test_next_relaxes_a_pin_in_an_included_file(self):
+        self.write({
+            "requirements/prod.in": "Alpha[fast]==1.0  # keep in step\n",
+            "requirements/prod.txt": "alpha[fast]==1.0  # via -r prod.in\nbeta==1.0\n",
+            "requirements/local.in": "-r prod.in\n",
+            "requirements/local.txt": f"alpha[fast]==1.0 \\\n    --hash=sha256:{'0' * 64}\nbeta==1.0\n",
+        })
+        report = self.review("alpha", "next", "--requirements", "requirements/local.in")
+        self.assertEqual(report["locked_versions"], {"requirements/local.in": "1.0"})
+        self.assertEqual(report["target_version"], "1.1")
+        self.assertEqual(self.compatibility(report), {
+            "status": "compatible",
+            "requirements": {"requirements/local.in": {
+                "status": "compatible",
+                "companion_changes": [],
+                "relaxed_requirements": ["Alpha[fast]==1.0"],
+            }},
+        })
+
+    def test_default_relaxes_pins_and_reports_companion_changes(self):
+        self.write({"base.in": "alpha==1.0\n", "base.txt": "alpha==1.0\nbeta==1.0\n"})
+        report = self.review("alpha", "--requirements", "base.in")
+        self.assertEqual(set(report["skipped"]), {"3.0"})
+        self.assertEqual(report["target_version"], "2.0")
+        result = self.compatibility(report)["requirements"]["base.in"]
+        self.assertEqual(result["status"], "compatible_with_companion_changes")
+        self.assertEqual(
+            result["companion_changes"], [{"package": "beta", "from": "1.0", "to": "2.0"}]
+        )
+
+    def test_only_explicit_reviews_relax_a_range(self):
+        self.write({"base.in": "alpha<2\n", "base.txt": "alpha==1.0\nbeta==1.0\n"})
+        report = self.review("alpha", "--requirements", "base.in")
+        self.assertEqual(report["target_version"], "1.1")
+        report = self.review("alpha", "2.0", "--requirements", "base.in")
+        result = self.compatibility(report)["requirements"]["base.in"]
+        self.assertEqual(result["relaxed_requirements"], ["alpha<2"])
+
+    def test_transitive_package(self):
+        self.write({"base.in": "alpha==1.0\n", "base.txt": "alpha==1.0\nbeta==1.0\n"})
+        report = self.review("beta", "--requirements", "base.in")
+        self.assertEqual(report["target_version"], "2.0")
+        self.assertEqual(self.compatibility(report)["status"], "compatible")
+
+    def test_each_file_is_resolved_separately(self):
+        self.write({
+            "prod.in": "alpha==1.0\n", "prod.txt": "alpha==1.0\nbeta==1.0\n",
+            "dev.in": "alpha==1.1\nbeta==1.0\n", "dev.txt": "alpha==1.1\nbeta==1.0\n",
+            "docs.in": "beta\n", "docs.txt": "beta==1.0\n",
+        })
+        files = [
+            argument for name in ("prod.in", "dev.in", "docs.in")
+            for argument in ("--requirements", name)
+        ]
+        report = self.review("alpha", "2.0", *files)
+        self.assertEqual(
+            report["locked_versions"], {"prod.in": "1.0", "dev.in": "1.1", "docs.in": None}
+        )
+        self.assertEqual(list(report["releases"]), ["1.1", "2.0"])
+        compatibility = self.compatibility(report)
+        self.assertEqual(compatibility["status"], "cannot_install")
+        self.assertTrue(compatibility["reason"].startswith("dev.in: "))
+        self.assertEqual(
+            {name: result["status"] for name, result in compatibility["requirements"].items()},
+            {
+                "prod.in": "compatible_with_companion_changes",
+                "dev.in": "cannot_install",
+                "docs.in": "not_used",
+            },
+        )
+
+        # The newest release that works everywhere is the one dev already has.
+        report = self.review("alpha", *files)
+        self.assertEqual(report["target_version"], "1.1")
+        results = self.compatibility(report)["requirements"]
+        self.assertEqual(results["prod.in"]["status"], "compatible")
+        self.assertEqual(results["dev.in"], {"status": "already_satisfied"})
+
+    def test_file_constrained_by_another_compiled_file(self):
+        self.write({
+            "prod.in": "alpha==1.0\n", "prod.txt": "alpha==1.0\nbeta==1.0\n",
+            "dev.in": "-c prod.txt\nalpha\n", "dev.txt": "alpha==1.0\nbeta==1.0\n",
+        })
+        report = self.review(
+            "alpha", "2.0", "--requirements", "prod.in", "--requirements", "dev.in"
+        )
+        self.assertEqual(
+            self.compatibility(report)["status"], "compatible_with_companion_changes"
+        )
+        report = self.review(
+            "alpha", "2.0", "--requirements", "dev.in", "--requirements", "prod.in", code=1
+        )
+        self.assertIn("List prod.in before dev.in", report["reason"])
+        report = self.review("alpha", "2.0", "--requirements", "dev.in")
+        self.assertEqual(self.compatibility(report)["status"], "cannot_install")
+
+    def test_stale_output_is_unverified(self):
+        self.write({"base.in": "alpha==1.1\n", "base.txt": "alpha==1.0\nbeta==1.0\n"})
+        report = self.review("alpha", "--requirements", "base.in", code=1)
+        self.assertEqual(report["status"], "unverified")
+        self.assertIn("base.txt differs", report["reason"])
+        self.assertIn("alpha", report["reason"])
+
+    def test_packages_that_pip_tools_omits(self):
+        self.wheel("setuptools", "80.0")
+        self.wheel("gamma", "1.0", "setuptools")
+        self.wheel("gamma", "1.1", "setuptools")
+        self.write({"base.in": "gamma==1.0\n", "base.txt": "gamma==1.0\n"})
+        report = self.review("gamma", "--requirements", "base.in")
+        self.assertEqual(self.compatibility(report)["status"], "compatible")
+
+    def test_interpreter_comes_from_the_compiled_header(self):
+        header = "# This file is autogenerated by pip-compile with Python {}\n"
+        current = ".".join(map(str, sys.version_info[:2]))
+        pins = "alpha==1.0\nbeta==1.0\n"
+        self.write({"base.in": "alpha==1.0\n", "base.txt": header.format(current) + pins})
+        report = self.review("alpha", "next", "--requirements", "base.in")
+        self.assertTrue(report["python"].startswith(f"{current}."))
+        self.write({"base.txt": header.format("3.99") + pins})
+        report = self.review("alpha", "next", "--requirements", "base.in", code=1)
+        self.assertIn("3.99", report["reason"])
+
+    def test_unusable_inputs_are_unverified(self):
+        self.write({
+            "base.in": "alpha==1.0\n", "base.txt": "alpha==1.0\nbeta==1.0\n",
+            "lone.in": "alpha\n",
+            "git.in": "", "git.txt": "alpha @ git+https://example.com/alpha@abc\n",
+        })
+        for package, name, reason in (
+            ("alpha", "base.txt", "must be a .in file"),
+            ("alpha", "../base.in", "inside the current directory"),
+            ("alpha", "lone.in", "must both exist"),
+            ("alpha", "git.in", "installed from a URL"),
+            ("missing", "base.in", "not pinned"),
+        ):
+            with self.subTest(package=package, name=name):
+                report = self.review(package, "--requirements", name, code=1)
+                self.assertIn(reason, report["reason"])
+
+
 if __name__ == "__main__":
     unittest.main()

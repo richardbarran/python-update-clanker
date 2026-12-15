@@ -18,6 +18,15 @@ Give the skill a PyPI distribution name and an optional target.
 
 For `next` and exact targets, the dry run can relax the requested package's version bounds. The report lists any resulting companion package changes with their versions. The skill reviews release notes for the requested package and offers to show them with the report. The review leaves the target environment and lockfile untouched.
 
+The skill also reviews projects that compile requirements with pip-tools. It passes each `.in` file to the helper, which checks it against the `.txt` file beside it.
+
+```sh
+uv run --script /path/to/bin/review_package_update.py django next \
+  --requirements requirements/prod.in --requirements requirements/dev.in
+```
+
+List a file before any that use its compiled output. Both kinds of project need uv installed.
+
 When changelog discovery misses a release, the helper can fetch notes from a public GitHub release without a token.
 
 ### `run-pyupgrade` — Modernize Python source
