@@ -31,7 +31,7 @@ A record of **warning groups** and the source locations identified during a test
 **Locked version**
 The version recorded for a package in the uv lockfile or a compiled requirements file, for the Python interpreter and platform under review.
 
-**Next release**
+**Next release** (`bump`)
 The earliest stable release by version order above the **locked version** that has at least one distribution file available for ordinary installation.
 
 **Dependency compatibility**

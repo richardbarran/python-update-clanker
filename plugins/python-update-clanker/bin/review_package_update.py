@@ -130,12 +130,12 @@ def published_releases(name):
 
 
 def target_version(value):
-    if value == "next":
+    if value == "bump":
         return value
     try:
         return Version(value)
     except InvalidVersion as error:
-        raise argparse.ArgumentTypeError("expected 'next' or a PEP 440 version") from error
+        raise argparse.ArgumentTypeError("expected 'bump' or a PEP 440 version") from error
 
 
 def extract_notes(content, name, versions):
@@ -790,10 +790,10 @@ def review(name, target=None, requirements=()):
             return report
         candidates = [target]
     elif not stable:
-        report["status"] = "no_next_release" if target == "next" else "no_newer_release"
+        report["status"] = "no_next_release" if target == "bump" else "no_newer_release"
         return report
     else:
-        candidates = stable[:1] if target == "next" else reversed(stable)
+        candidates = stable[:1] if target == "bump" else reversed(stable)
 
     for version in candidates:
         compatibility = check(version)
@@ -817,7 +817,7 @@ def main():
     parser.add_argument("package", type=lambda name: canonicalize_name(name, validate=True))
     parser.add_argument(
         "target", nargs="?", type=target_version,
-        help="'next', an exact newer version, or omit for the latest compatible release",
+        help="'bump', an exact newer version, or omit for the latest compatible release",
     )
     parser.add_argument(
         "--requirements", action="append", default=[], metavar="FILE.in",
