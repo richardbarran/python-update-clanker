@@ -18,6 +18,12 @@ Give the skill a PyPI distribution name and an optional target.
 
 For `bump` and exact targets, the dry run can relax the requested package's version bounds. The report lists any resulting companion package changes with their versions. The skill reviews release notes for the requested package and offers to show them with the report. The review leaves the target environment and lockfile untouched.
 
+Add `--json` to request a structured assessment from the skill. For example,
+use `review-package-update django 5.2.1 --json`. The skill discovers dependency
+files and returns a verdict, proposed package changes, and a Markdown report.
+See the [response specification and examples](docs/review-package-update.md)
+and [JSON Schema](plugins/python-update-clanker/schemas/review-package-update.json).
+
 The skill also reviews projects that compile requirements with pip-tools. It passes each `.in` file to the helper, which checks it against the `.txt` file beside it.
 
 ```sh

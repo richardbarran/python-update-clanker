@@ -1,20 +1,30 @@
 ---
 name: review-package-update
-description: Review the next stable release (bump), an exact version, or the latest compatible PyPI upgrade for a package locked in a uv project or pinned in pip-tools requirements files. Check dependency resolution and upstream release notes for changes that could break project code.
+description: Review the next stable release (bump), an exact version, or the latest compatible PyPI upgrade for a package locked in a uv project or pinned in pip-tools requirements files. Return Markdown or a structured assessment with --json. Check dependency resolution and upstream release notes for changes that could break project code.
 ---
 
 # Review a package update
 
 Read and follow the [plugin writing rules](../../WRITING.md) for all user-facing prose.
 
-Accept a Python distribution name and an optional target. Omit the target to
-find the latest stable upgrade that uv can resolve under the project's declared
-constraints. Pass `bump` for the next stable release in version order, or
+Accept `PACKAGE [TARGET] [--json]`. Consume `--json` here. Never pass it to the
+Python helper, which always emits evidence for your assessment. In JSON mode,
+apply the response rules below even on early exits. Do not ask questions,
+offer follow-up help, or make changes.
+
+Omit the target to find the latest stable upgrade that uv can resolve under
+the project's declared constraints. Pass `bump` for the next stable release in version order, or
 pass an exact newer PEP 440 version published on PyPI with a non-yanked file.
 An explicit review relaxes any of the project's version bounds that exclude
 the requested package version for the dry run.
 
-From the target project's uv root, run
+Check the target project's instructions, dependency documentation, configuration,
+and lockfiles. Identify the uv project root or all applicable pip-tools input
+files and their compilation order. Respect explicitly supplied `--requirements`
+paths in order. If the intended scope remains unclear, report `needs_review`
+and explain what to check. Never silently omit a requirements set.
+
+From the target project root, run
 `uv run --script /absolute/path/to/bin/review_package_update.py PACKAGE [TARGET]` using
 the plugin's `bin` directory, two levels above this skill directory. uv runs the
 helper with isolated tooling dependencies. The review leaves the target
@@ -65,19 +75,64 @@ change, inspect the target project's actual dependency usage, configuration,
 templates, and tests as applicable. Cite the release notes and affected paths.
 An explicitly empty entry can be assessed as such.
 
-Give one outcome for the target version:
+## Choose one verdict
 
-- **Cannot install** when Python or dependency requirements conflict, a
-  changelog change demonstrably breaks the project, or exact-version release
-  notes are unavailable. Give the specific reason.
-- **Needs review** when the effect of a change or dependency compatibility
-  remains uncertain. Give a specific check that could resolve it.
-- **No blockers found** when dependency resolution succeeds and the changelog
-  review finds no blocker. State the interpreter and platform assessed.
+Read helper JSON even on a nonzero exit. Apply these rules in order:
 
+1. `invalid_target` for invalid target syntax, helper `invalid_target`,
+   `no_next_release`, or `no_newer_release`.
+2. `technical_error` if an operational failure prevents assessment. Examples
+   include a stale baseline, missing tooling, unresolved network failure, or
+   `unverified` resolver result in any file. Include the failing step and fix.
+3. `cannot_install` for `no_compatible_release`, a target conflict in any
+   file, a demonstrable project break, or required notes still unavailable
+   after independent checks. Distinguish missing notes from a failed lookup
+   that prevented verification. Ignore conflicts for skipped candidates.
+4. `needs_review` for uncertain scope, compatibility or impact, or divergent
+   resolved versions. Give a specific check. Inspect `compatibility.divergent_versions`
+   even when resolution succeeded. Name the discrepancy in the reason and
+   list each file and version in the report.
+5. `companion_changes_required` if all checks passed but any other package
+   must change, including additions or removals.
+6. `no_blockers` only after successful resolution and complete impact review
+   with no blockers or companion changes.
+
+## Write the assessment
+
+Give a concise one-sentence reason. Write a self-contained Markdown report
+suitable for a merge request. Summarize the upgrade and changelog, cite sources
+and affected code paths, and explain risks, limitations and required actions.
+Include the assessed interpreter, platform, files and per-file outcomes.
 Report any relaxed requirements and list every companion change in the
 resolver output, including old and new versions, additions, and removals.
 Treat these as proposed dependency changes. Assess only the requested package's
 release notes. Leave companion package safety reviews to separate runs.
 For a uv project, the resolver checks the lock across its declared Python range.
-End the report by offering to display the relevant changelog entries in the conversation.
+
+By default, respond in Markdown with a human-readable outcome and offer to
+display the relevant changelog entries.
+
+## JSON mode
+
+With `--json`, return exactly one object matching the plugin's
+[response schema](../../schemas/review-package-update.json). No code fences
+or surrounding prose. Escape Markdown newlines as JSON string escapes.
+
+- Set `schema_version` to `"1.0"`. Use the exact `verdict` above and a
+  non-empty `reason` suitable for logs and notifications.
+- Use canonical PyPI names throughout (lowercase, replacing runs of dots,
+  underscores and hyphens with a hyphen). Set `package` to the requested name.
+- Use the unique non-null baseline version for `current_version`, otherwise
+  null. Document differing baselines by file.
+- Build `packages` from the valid target and every companion change across
+  all files. Map names to version strings using the proposed `to` values.
+  Include the valid target even on failure. If a file already exceeds it,
+  keep the target in the response and explain the divergence in the report.
+  Omit unchanged companions.
+  Use an empty object if no valid proposal exists.
+- Collect removals (null `to`) in `removed_packages`, once per name.
+  Use an empty array if none. Never guess a version. Omit ambiguous companion entries
+  from both collections and explain them by file. Treat incompatible proposals
+  for one name as `needs_review` unless a higher-priority verdict applies.
+- Put the Markdown assessment in `report`. Only `technical_error` and
+  `invalid_target` allow an empty string. Always include all eight fields.

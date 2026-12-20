@@ -690,6 +690,7 @@ class RequirementsProject:
 
     def check_candidate(self, version, explicit):
         results = {}
+        resolved_pins = {}
         with TemporaryDirectory(prefix="package-review-") as directory:
             shadow = Path(directory).resolve()
             mirror_project(self.root, shadow, self.files)
@@ -706,6 +707,7 @@ class RequirementsProject:
             }
             for path, locked in self.locked.items():
                 if locked is None or locked >= version:
+                    resolved_pins[self.label(path)] = self.pins[path]
                     results[self.label(path)] = {
                         "status": "not_used" if locked is None else "already_satisfied"
                     }
@@ -719,6 +721,7 @@ class RequirementsProject:
                 if pins is None:
                     results[self.label(path)] = failed_resolution(resolved, originals)
                     continue
+                resolved_pins[self.label(path)] = pins
                 before = self.pins[path]
                 changes = [
                     {
@@ -731,6 +734,17 @@ class RequirementsProject:
                 ]
                 results[self.label(path)] = successful_resolution(changes, originals)
 
+        # Deltas alone miss versions that stayed pinned in another environment.
+        versions = {}
+        for label, pins in resolved_pins.items():
+            for package, pin in pins.items():
+                if isinstance(pin, Version):
+                    versions.setdefault(package, {})[label] = pin
+        divergent = {
+            package: {label: str(pin) for label, pin in files.items()}
+            for package, files in versions.items() if len(set(files.values())) > 1
+        }
+
         statuses = [result["status"] for result in results.values()]
         compatibility = {
             "status": next(
@@ -740,6 +754,8 @@ class RequirementsProject:
             ),
             "requirements": results,
         }
+        if divergent:
+            compatibility["divergent_versions"] = divergent
         reasons = [
             f"{label}: {result['reason']}" for label, result in results.items() if "reason" in result
         ]

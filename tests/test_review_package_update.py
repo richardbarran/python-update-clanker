@@ -275,6 +275,31 @@ class RequirementsReview(ReviewCase):
         self.assertEqual(results["prod.in"]["status"], "compatible")
         self.assertEqual(results["dev.in"], {"status": "already_satisfied"})
 
+    def test_divergence_includes_unchanged_transitive_pins(self):
+        self.write({
+            "prod.in": "alpha==1.0\n", "prod.txt": "alpha==1.0\nbeta==1.0\n",
+            "dev.in": "alpha==1.1\n", "dev.txt": "alpha==1.1\nbeta==2.0\n",
+        })
+        files = ("--requirements", "prod.in", "--requirements", "dev.in")
+        result = self.compatibility(self.review("alpha", "1.1", *files))
+        self.assertEqual(result["divergent_versions"], {
+            "beta": {"prod.in": "1.0", "dev.in": "2.0"}
+        })
+        result = self.compatibility(self.review("alpha", "2.0", *files))
+        self.assertNotIn("divergent_versions", result)
+
+    def test_file_above_target_keeps_its_version(self):
+        self.write({
+            "prod.in": "alpha==1.0\n", "prod.txt": "alpha==1.0\nbeta==2.0\n",
+            "dev.in": "alpha==2.0\n", "dev.txt": "alpha==2.0\nbeta==2.0\n",
+        })
+        result = self.compatibility(self.review(
+            "alpha", "1.1", "--requirements", "prod.in", "--requirements", "dev.in"
+        ))
+        self.assertEqual(result["divergent_versions"], {
+            "alpha": {"prod.in": "1.1", "dev.in": "2.0"}
+        })
+
     def test_file_constrained_by_another_compiled_file(self):
         self.write({
             "prod.in": "alpha==1.0\n", "prod.txt": "alpha==1.0\nbeta==1.0\n",

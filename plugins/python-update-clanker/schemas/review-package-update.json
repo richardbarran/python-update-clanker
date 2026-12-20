@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Package update review 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "verdict", "reason", "package", "current_version",
+    "packages", "removed_packages", "report"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "verdict": {
+      "enum": [
+        "no_blockers", "companion_changes_required", "needs_review",
+        "cannot_install", "technical_error", "invalid_target"
+      ]
+    },
+    "reason": {"type": "string", "pattern": "\\S"},
+    "package": {"$ref": "#/$defs/name"},
+    "current_version": {"anyOf": [{"$ref": "#/$defs/version"}, {"type": "null"}]},
+    "packages": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/name"},
+      "additionalProperties": {"$ref": "#/$defs/version"}
+    },
+    "removed_packages": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/name"},
+      "uniqueItems": true
+    },
+    "report": {"type": "string"}
+  },
+  "$defs": {
+    "name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+    "version": {"type": "string", "pattern": "^[^\\s]+$"}
+  },
+  "if": {"properties": {"verdict": {"enum": ["technical_error", "invalid_target"]}}},
+  "else": {"properties": {"report": {"pattern": "\\S"}}},
+  "allOf": [
+    {
+      "if": {"properties": {"verdict": {"const": "no_blockers"}}},
+      "then": {"properties": {
+        "packages": {"minProperties": 1, "maxProperties": 1},
+        "removed_packages": {"maxItems": 0}
+      }}
+    },
+    {
+      "if": {"properties": {"verdict": {"const": "companion_changes_required"}}},
+      "then": {
+        "properties": {"packages": {"minProperties": 1}},
+        "anyOf": [
+          {"properties": {"packages": {"minProperties": 2}}},
+          {"properties": {"removed_packages": {"minItems": 1}}}
+        ]
+      }
+    }
+  ]
+}
