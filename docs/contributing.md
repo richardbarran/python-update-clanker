@@ -15,6 +15,23 @@ For Claude Code, load the local plugin when starting a session in the target pro
 claude --plugin-dir /absolute/path/to/python-update-clanker/plugins/python-update-clanker
 ```
 
+## Python style
+
+Use Ruff for the plugin scripts and tests. The formatter targets 120 characters
+and prefers single quotes. To sort imports, apply safe fixes and format the code, run
+
+```sh
+uvx ruff@0.17.8 check --fix plugins/python-update-clanker/bin tests
+uvx ruff@0.17.8 format plugins/python-update-clanker/bin tests
+```
+
+Before submitting Python changes, review the diff and run both checks from the repository root.
+
+```sh
+uvx ruff@0.17.8 check plugins/python-update-clanker/bin tests
+uvx ruff@0.17.8 format --check plugins/python-update-clanker/bin tests
+```
+
 ## Validation
 
 With Claude Code installed, validate both manifests from the repository root.

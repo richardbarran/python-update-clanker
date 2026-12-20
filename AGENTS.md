@@ -1,5 +1,9 @@
 # Contributor instructions
 
+## Python style
+
+Run the [Ruff checks](docs/contributing.md#python-style) before submitting Python changes.
+
 ## Testing
 
 Add or update tests for new features, behavior changes, and bug fixes.
