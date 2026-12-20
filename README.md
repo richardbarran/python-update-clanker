@@ -27,6 +27,21 @@ and [JSON Schema](plugins/python-update-clanker/schemas/review-package-update.js
 
 If the skill cannot find release notes, the report explains why.
 
+#### Optional release cooldown
+
+To defer reviews of recent PyPI releases, add this setting to the target
+project's `pyproject.toml`. It applies to the requested package and companion changes.
+
+```toml
+[tool.python-update-clanker]
+cooldown-hours = 72
+```
+
+Use a positive integer. Zero is invalid. Omit the setting to disable the cooldown.
+For a one-off exception, use `review-package-update django bump --ignore-cooldown`.
+This leaves uv's `exclude-newer` setting in effect.
+See [cooldown behaviour and uv settings](docs/review-package-update.md#release-cooldown).
+
 ### `run-pyupgrade` — Modernize Python source
 
 The `run-pyupgrade` skill runs [pyupgrade](https://github.com/asottile/pyupgrade) on your project and guides you through reviewing and validating the changes. Pyupgrade automatically rewrites Python source to use newer syntax and standard-library APIs based on the oldest Python version your project supports. Use it when you raise your minimum Python version or want to modernize code for the version you already support. For example, if your project supports Python 3.10 and you run the tool on 3.12, choose 3.10.

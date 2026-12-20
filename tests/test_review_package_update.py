@@ -1,6 +1,7 @@
 """Review upgrades with the real uv resolver and an offline directory of wheels."""
 
 from contextlib import redirect_stdout
+from datetime import datetime, timedelta, timezone
 import importlib.util
 import io
 import json
@@ -52,6 +53,7 @@ class ReviewCase(unittest.TestCase):
             "UV_PYTHON": sys.executable,
         }
         self.start(mock.patch.dict(os.environ, environment))
+        self.uploads = {}
         self.start(mock.patch.object(reviewer, "published_releases", self.published))
         self.start(mock.patch.object(
             reviewer, "release_notes",
@@ -86,9 +88,13 @@ class ReviewCase(unittest.TestCase):
             archive.writestr(f"{info}/RECORD", "")
 
     def published(self, name):
-        return {
-            reviewer.Version(path.name.split("-")[1]) for path in self.wheels.glob(f"{name}-*")
-        }
+        versions = {}
+        for path in self.wheels.glob(f"{name}-*"):
+            version = path.name.split("-")[1]
+            versions[reviewer.Version(version)] = self.uploads.get(
+                (name, version), ["2000-01-01T00:00:00Z"]
+            )
+        return versions
 
     def write(self, files):
         for name, text in files.items():
@@ -113,6 +119,26 @@ class ReviewCase(unittest.TestCase):
         return json.loads(output.getvalue())
 
 
+@unittest.skipIf(MISSING, "see docs/contributing.md")
+class CooldownTest(unittest.TestCase):
+    def test_earliest_non_yanked_upload_and_boundary(self):
+        cooldown = reviewer.Cooldown(24)
+        cooldown.now = datetime(2026, 1, 2, tzinfo=timezone.utc)
+        files = [
+            {"filename": "alpha-1.0.zip", "upload-time": "2025-01-01T00:00:00Z", "yanked": ""},
+            {"filename": "alpha-1.0-py3-none-any.whl", "upload-time": "2026-01-01T12:00:00Z",
+             "yanked": False},
+            {"filename": "alpha-1.0.tar.gz", "upload-time": "2026-01-01T01:00:00+01:00",
+             "yanked": False},
+        ]
+        response = io.StringIO(json.dumps({"files": files}))
+        with mock.patch.object(reviewer, "urlopen", return_value=response):
+            version = reviewer.Version("1.0")
+            self.assertIsNone(cooldown.reason("alpha", version))
+            cooldown.now -= timedelta(microseconds=1)
+            self.assertIn("24-hour", cooldown.reason("alpha", version))
+
+
 class UvProjectReview(ReviewCase):
     def lock(self, *dependencies):
         """Lock the project, keeping versions from an earlier lock where they still fit."""
@@ -122,6 +148,73 @@ class UvProjectReview(ReviewCase):
             f'requires-python = "=={version}.*"\ndependencies = {json.dumps(dependencies)}\n'
         )})
         subprocess.run(["uv", "lock"], check=True, capture_output=True)
+
+    def configure_cooldown(self, value="72"):
+        with Path("pyproject.toml").open("a") as project:
+            project.write(f"\n[tool.python-update-clanker]\ncooldown-hours = {value}\n")
+
+    def test_invalid_cooldown(self):
+        for value in ("0", "-1", "1.5", '"72"', "true"):
+            with self.subTest(value=value):
+                self.write({"pyproject.toml": ""})
+                self.configure_cooldown(value)
+                report = self.review("alpha", code=1)
+                self.assertEqual(report["status"], "unverified")
+                self.assertIn("cooldown-hours must be a positive integer", report["reason"])
+
+    def test_target_cooldown_and_override(self):
+        self.lock("alpha==1.0")
+        self.uploads["alpha", "1.1"] = [datetime.now(timezone.utc).isoformat()]
+        self.assertIn("1.1", self.review("alpha", "bump")["releases"])
+        self.configure_cooldown()
+        for target in ("bump", "1.1"):
+            report = self.review("alpha", target)
+            self.assertEqual(report["status"], "cooldown")
+            self.assertEqual(report["target_version"], "1.1")
+            self.assertIn("72-hour", report["reason"])
+            self.assertFalse(report["releases"])
+            self.assertIn("1.1", self.review("alpha", target, "--ignore-cooldown")["releases"])
+        # A recently published intermediate version still needs changelog review.
+        self.assertEqual(list(self.review("alpha", "2.0")["releases"]), ["1.1", "2.0"])
+
+    def test_automatic_cooldown_fallback(self):
+        self.lock("alpha==1.0", "beta==1.0")
+        self.lock("alpha", "beta")
+        self.configure_cooldown()
+        recent = datetime.now(timezone.utc).isoformat()
+        self.uploads["alpha", "2.0"] = [recent]
+        self.assertEqual(self.review("alpha")["target_version"], "1.1")
+        self.uploads["alpha", "1.1"] = [recent]
+        self.assertEqual(self.review("alpha")["status"], "cooldown")
+        self.uploads.clear()
+        self.uploads["beta", "2.0"] = [recent]
+        self.assertEqual(self.review("alpha")["target_version"], "1.1")
+        report = self.review("alpha", "2.0")
+        self.assertEqual(report["status"], "cooldown")
+        self.assertIn("beta 2.0", report["reason"])
+        self.assertEqual(report["compatibility"]["companion_changes"][0]["to"], "2.0")
+        self.assertIn("2.0", self.review("alpha", "2.0", "--ignore-cooldown")["releases"])
+
+    def test_recent_addition_and_removal(self):
+        self.lock("alpha==1.0")
+        self.wheel("alpha", "4.0", "gamma")
+        self.wheel("gamma", "1.0")
+        self.uploads["beta", "1.0"] = [None]
+        self.configure_cooldown()
+        # Removing beta needs no upload time.
+        self.assertIn("4.0", self.review("alpha", "4.0")["releases"])
+        self.uploads["gamma", "1.0"] = [datetime.now(timezone.utc).isoformat()]
+        report = self.review("alpha", "4.0")
+        self.assertEqual(report["status"], "cooldown")
+        self.assertIn("gamma 1.0", report["reason"])
+
+    def test_missing_upload_time(self):
+        self.lock("alpha==1.0")
+        self.configure_cooldown()
+        self.uploads["alpha", "1.1"] = [None]
+        report = self.review("alpha", "bump", code=1)
+        self.assertEqual(report["status"], "unverified")
+        self.assertIn("upload time", report["reason"])
 
     def test_default_respects_declared_bounds(self):
         self.lock("alpha==1.0", "beta<2")
@@ -196,6 +289,19 @@ class UvProjectReview(ReviewCase):
 class RequirementsReview(ReviewCase):
     def compatibility(self, report):
         return report["releases"][report["target_version"]]["compatibility"]
+
+    def test_companion_cooldown_in_requirements(self):
+        self.write({
+            "pyproject.toml": "[tool.python-update-clanker]\ncooldown-hours = 24\n",
+            "prod.in": "alpha==1.0\n", "prod.txt": "alpha==1.0\nbeta==1.0\n",
+            "dev.in": "alpha==2.0\n", "dev.txt": "alpha==2.0\nbeta==2.0\n",
+        })
+        self.uploads["beta", "2.0"] = [datetime.now(timezone.utc).isoformat()]
+        args = ("alpha", "2.0", "--requirements", "dev.in", "--requirements", "prod.in")
+        report = self.review(*args)
+        self.assertEqual(report["status"], "cooldown")
+        self.assertIn("beta 2.0", report["reason"])
+        self.assertIn("2.0", self.review(*args, "--ignore-cooldown")["releases"])
 
     def test_bump_relaxes_a_pin_in_an_included_file(self):
         self.write({

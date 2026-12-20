@@ -1,10 +1,10 @@
-# Package update review JSON format 1.0
+# Package update review JSON format 1.1
 
 Use the [review-package-update skill](../plugins/python-update-clanker/skills/review-package-update/SKILL.md)
 in the target checkout. Use your agent's skill invocation syntax with these arguments.
 
 ```text
-review-package-update PACKAGE [TARGET] [--json]
+review-package-update PACKAGE [TARGET] [--ignore-cooldown] [--json]
 ```
 
 - Omit `TARGET` for the latest stable upgrade allowed by the project's constraints.
@@ -41,6 +41,52 @@ without a token. If notes are still missing, it looks for a changelog in the
 target version's source archive on PyPI. It reads the archive without
 extracting files or running code. The report explains any remaining gaps.
 
+## Release cooldown
+
+Set a minimum release age in the target project's root `pyproject.toml`.
+Both uv and pip-tools projects support this setting.
+
+```toml
+[tool.python-update-clanker]
+cooldown-hours = 72
+```
+
+Omit the setting to disable the cooldown. Use a strictly positive integer.
+Zero, negative numbers, floats, strings and booleans produce `technical_error`.
+
+The helper measures age from the earliest non-yanked PyPI file upload for
+each release. It uses one UTC reference time throughout the review. A release
+exactly 72 hours old passes a 72-hour cooldown. If the helper cannot establish
+eligibility from upload times, the skill returns `technical_error`.
+
+- With no target, the helper tries stable releases from newest to oldest.
+  It skips recent candidates and proposals that require recent companions.
+  If none qualifies and at least one was deferred, it reports the newest
+  deferred candidate.
+- `bump` checks only the next stable release. An exact target checks only that
+  version. Neither mode substitutes a different version.
+- After resolution, the helper queries PyPI for companion additions, upgrades
+  and downgrades. Removals and unchanged pins need no age check. A recent
+  companion defers that proposal. The helper does not re-resolve the same
+  target with alternative companion pins.
+- Deferred reviews skip changelog analysis. Eligible reviews still cover
+  intermediate releases, regardless of age.
+
+Use `review-package-update django bump --ignore-cooldown` to bypass the plugin's
+age checks once. Configuration validation still applies.
+
+uv also supports [dependency cooldowns](https://docs.astral.sh/uv/concepts/resolution/#dependency-cooldowns)
+through a resolver setting in `pyproject.toml`.
+
+```toml
+[tool.uv]
+exclude-newer = "72 hours"
+```
+
+The plugin filters review proposals. uv filters files during dependency
+resolution, including outside this skill. Both settings can coexist.
+`--ignore-cooldown` leaves uv restrictions in place.
+
 ## Response fields
 
 The plugin maintains the [JSON Schema](../plugins/python-update-clanker/schemas/review-package-update.json)
@@ -49,14 +95,14 @@ fields are allowed.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `schema_version` | string | Exactly `"1.0"` for this contract. |
-| `verdict` | string | One of the six outcomes below. |
+| `schema_version` | string | Exactly `"1.1"` for this contract. |
+| `verdict` | string | One of the seven outcomes below. |
 | `reason` | string | One non-empty sentence suitable for notifications or logs. Identify the specific outcome or failure. |
 | `package` | string | Requested distribution name in canonical PyPI form. |
 | `current_version` | string or null | Unique current pin among files using the package. Use null if unknown or if pins differ. |
 | `packages` | object | Map package names to proposed version strings. |
 | `removed_packages` | array | Unique package names proposed for removal. Use `[]` for none. |
-| `report` | string | Self-contained Markdown for a merge request. Only `technical_error` and `invalid_target` allow an empty string. |
+| `report` | string | Self-contained Markdown for a merge request. Only `cooldown`, `technical_error` and `invalid_target` allow an empty string. |
 
 Use lowercase names. Replace each run of dots, underscores or hyphens with
 one hyphen. Keep version strings intact.
@@ -73,12 +119,13 @@ excluding skipped candidates when a later choice succeeds.
 
 | Priority | Verdict | Condition | Suggested caller action |
 | --- | --- | --- | --- |
-| 1 | `invalid_target` | Malformed, unavailable, yanked-only or non-newer target, or no newer eligible release. | Stop and log the reason. |
+| 1 | `invalid_target` | Malformed, unavailable, yanked-only or non-newer target, or no newer release before applying the cooldown. | Stop and log the reason. |
 | 2 | `technical_error` | An operational failure prevents assessment. Examples include network failures, missing or stale locks, and resolver execution errors. | Stop and log the failing step. |
-| 3 | `cannot_install` | Python or dependency conflict, no compatible release, confirmed project break, or required notes unavailable after independent checks. | Notify a developer. |
-| 4 | `needs_review` | Unclear scope, uncertain compatibility or impact, or divergent proposals. | Request the specific check in the report. |
-| 5 | `companion_changes_required` | Review passed and another package must change, including an addition or removal. | Decide how to review the companion changes. |
-| 6 | `no_blockers` | Resolution and impact review passed for an independent upgrade. | Open an MR with the report. |
+| 3 | `cooldown` | The target or a proposed companion is too recent. | Retry later. |
+| 4 | `cannot_install` | Python or dependency conflict, no compatible release, confirmed project break, or required notes unavailable after independent checks. | Notify a developer. |
+| 5 | `needs_review` | Unclear scope, uncertain compatibility or impact, or divergent proposals. | Request the specific check in the report. |
+| 6 | `companion_changes_required` | Review passed and another package must change, including an addition or removal. | Decide how to review the companion changes. |
+| 7 | `no_blockers` | Resolution and impact review passed for an independent upgrade. | Open an MR with the report. |
 
 A failed lookup that prevents verification is a technical error. If completed
 checks establish that release notes are missing, use `cannot_install`.
@@ -108,6 +155,9 @@ removals. Identify unreviewed changes and any limits on the assessment.
 
 ## Calling applications
 
+Version 1.1 adds the `cooldown` verdict without changing the eight fields.
+Update 1.0 validators and verdict handling before consuming 1.1 responses.
+
 A Python script or other caller can use any agent that can execute the skill.
 If supported, supply the plugin schema to constrain generation. Extract the
 assistant response from any provider-specific envelope. Validate it against
@@ -124,7 +174,7 @@ These fictional assessments use abbreviated reports.
 
 ```json
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "verdict": "no_blockers",
   "reason": "Alpha 1.1 resolves independently and the changed API is unused.",
   "package": "alpha",
@@ -139,7 +189,7 @@ These fictional assessments use abbreviated reports.
 
 ```json
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "verdict": "companion_changes_required",
   "reason": "Alpha 2.0 requires Beta 2.0 and removes Gamma.",
   "package": "alpha",
@@ -154,7 +204,7 @@ These fictional assessments use abbreviated reports.
 
 ```json
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "verdict": "needs_review",
   "reason": "Production and local requirements resolve different versions of Beta.",
   "package": "alpha",
@@ -169,7 +219,7 @@ These fictional assessments use abbreviated reports.
 
 ```json
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "verdict": "cannot_install",
   "reason": "No release notes are available for Alpha 1.1.",
   "package": "alpha",
@@ -184,7 +234,7 @@ These fictional assessments use abbreviated reports.
 
 ```json
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "verdict": "technical_error",
   "reason": "Recompile the stale prod.txt file before reviewing Alpha.",
   "package": "alpha",
@@ -199,12 +249,27 @@ These fictional assessments use abbreviated reports.
 
 ```json
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "verdict": "invalid_target",
   "reason": "The project already pins Alpha 1.1.",
   "package": "alpha",
   "current_version": "1.1",
   "packages": {},
+  "removed_packages": [],
+  "report": ""
+}
+```
+
+### Deferred upgrade
+
+```json
+{
+  "schema_version": "1.1",
+  "verdict": "cooldown",
+  "reason": "Alpha 2.0 is within the 72-hour cooldown.",
+  "package": "alpha",
+  "current_version": "1.0",
+  "packages": {"alpha": "2.0"},
   "removed_packages": [],
   "report": ""
 }

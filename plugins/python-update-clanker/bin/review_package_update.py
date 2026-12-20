@@ -5,6 +5,7 @@
 """Review one published upgrade against a uv project or compiled requirements files."""
 
 import argparse
+from datetime import datetime, timezone
 from http.client import HTTPException, IncompleteRead
 from io import BytesIO
 import json
@@ -108,9 +109,9 @@ def published_releases(name):
             if attempt == attempts - 1:
                 raise
 
-    versions = set()
+    versions = {}
     for file in files:
-        if file["yanked"]:
+        if file["yanked"] is not False:  # Even an empty reason string marks a yanked file.
             continue
         filename = file["filename"]
         try:
@@ -125,8 +126,76 @@ def published_releases(name):
         # A legacy suffix may parse as a version while changing the distribution name.
         if distribution != name:
             continue
-        versions.add(version)
+        versions.setdefault(version, []).append(file.get("upload-time"))
     return versions
+
+
+def cooldown_hours():
+    path = Path("pyproject.toml")
+    if not path.is_file():
+        return None
+    project = tomlkit.parse(path.read_text(encoding="utf-8")).unwrap()
+    tools = project.get("tool", {})
+    if not isinstance(tools, dict):
+        raise ValueError("[tool] must be a table.")
+    settings = tools.get("python-update-clanker", {})
+    if not isinstance(settings, dict):
+        raise ValueError("[tool.python-update-clanker] must be a table.")
+    if "cooldown-hours" not in settings:
+        return None
+    hours = settings["cooldown-hours"]
+    if type(hours) is not int or hours <= 0:
+        raise ValueError(
+            "cooldown-hours must be a positive integer. Omit this setting to disable the cooldown."
+        )
+    return hours
+
+
+class Cooldown:
+    """Compare every proposed version against the same instant for this review."""
+
+    def __init__(self, hours):
+        self.hours = hours
+        self.now = datetime.now(timezone.utc)
+        self.releases = {}
+
+    def published(self, name):
+        if name not in self.releases:
+            self.releases[name] = published_releases(name)
+        return self.releases[name]
+
+    def reason(self, name, version):
+        times = self.published(name).get(version, [])
+        uploads = []
+        for value in times:
+            if isinstance(value, str):
+                try:
+                    uploaded = datetime.fromisoformat(value.replace("Z", "+00:00"))
+                except ValueError:
+                    continue
+                if uploaded.tzinfo is not None:
+                    uploads.append(uploaded)
+        if not uploads:
+            raise ValueError(f"Cannot verify the PyPI upload time for {name} {version}.")
+        # One sufficiently old upload proves eligibility even if another lacks a time.
+        first = min(uploads)
+        if (self.now - first).total_seconds() >= self.hours * 3600:
+            return None
+        if len(uploads) != len(times):
+            raise ValueError(f"Incomplete PyPI upload times for {name} {version}.")
+        return f"{name} {version} is within the {self.hours}-hour cooldown."
+
+    def companion_reason(self, compatibility):
+        results = compatibility.get("requirements", {"project": compatibility})
+        for result in results.values():
+            for change in result.get("companion_changes", []):
+                if change["to"] is None:
+                    continue
+                name = canonicalize_name(change["package"])
+                reason = self.reason(name, Version(change["to"]))
+                if reason:
+                    return reason
+        return None
 
 
 def target_version(value):
@@ -764,7 +833,9 @@ class RequirementsProject:
         return compatibility
 
 
-def review(name, target=None, requirements=()):
+def review(name, target=None, requirements=(), ignore_cooldown=False):
+    hours = cooldown_hours()
+    cooldown = Cooldown(hours) if hours and not ignore_cooldown else None
     explicit = target is not None
     if requirements:
         project = RequirementsProject(name, requirements)
@@ -792,7 +863,7 @@ def review(name, target=None, requirements=()):
         "platform": environment["sys_platform"],
         "releases": {},
     }
-    published = published_releases(name)
+    published = cooldown.published(name) if cooldown else published_releases(name)
     stable = sorted(
         version for version in published
         if version > installed and not (version.is_prerelease or version.local)
@@ -811,13 +882,28 @@ def review(name, target=None, requirements=()):
     else:
         candidates = stable[:1] if target == "bump" else reversed(stable)
 
+    deferred = None
     for version in candidates:
-        compatibility = check(version)
-        if explicit or compatibility["status"] != "cannot_install":
+        reason = cooldown.reason(name, version) if cooldown else None
+        compatibility = None
+        if not reason:
+            compatibility = check(version)
+            if compatibility["status"] == "cannot_install" and not explicit:
+                report.setdefault("skipped", {})[str(version)] = compatibility["reason"]
+                continue
+            if cooldown and compatibility["status"] == "compatible_with_companion_changes":
+                reason = cooldown.companion_reason(compatibility)
+        if not reason:
             break
-        report.setdefault("skipped", {})[str(version)] = compatibility["reason"]
+
+        # Automatic selection can fall back. Exact and bump have one candidate.
+        if deferred is None:
+            deferred = {"status": "cooldown", "target_version": str(version), "reason": reason}
+            if compatibility:
+                deferred["compatibility"] = compatibility
+        report.setdefault("skipped", {})[str(version)] = reason
     else:
-        report["status"] = "no_compatible_release"
+        report.update(deferred or {"status": "no_compatible_release"})
         return report
 
     report["target_version"] = str(version)
@@ -840,9 +926,13 @@ def main():
         help="a pip-tools input file compiled to a .txt beside it, instead of uv.lock; "
         "repeat for each file, with a file before any that use its output",
     )
+    parser.add_argument(
+        "--ignore-cooldown", action="store_true",
+        help="Bypass the plugin cooldown for this review without changing uv settings.",
+    )
     args = parser.parse_args()
     try:
-        report = review(args.package, args.target, args.requirements)
+        report = review(args.package, args.target, args.requirements, args.ignore_cooldown)
     except (ValueError, OSError, HTTPException, subprocess.SubprocessError) as error:
         print(json.dumps({"status": "unverified", "reason": str(error)}))
         return 1

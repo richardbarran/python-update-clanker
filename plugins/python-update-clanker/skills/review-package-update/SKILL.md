@@ -7,7 +7,7 @@ description: Review the next stable release (bump), an exact version, or the lat
 
 Read and follow the [plugin writing rules](../../WRITING.md) for all user-facing prose.
 
-Accept `PACKAGE [TARGET] [--json]`. Consume `--json` here. Never pass it to the
+Accept `PACKAGE [TARGET] [--ignore-cooldown] [--json]`. Consume `--json` here. Never pass it to the
 Python helper, which always emits evidence for your assessment. In JSON mode,
 apply the response rules below even on early exits. Do not ask questions,
 offer follow-up help, or make changes.
@@ -29,6 +29,12 @@ From the target project root, run
 the plugin's `bin` directory, two levels above this skill directory. uv runs the
 helper with isolated tooling dependencies. The review leaves the target
 environment, lockfile, and source files untouched.
+
+The helper reads `[tool.python-update-clanker].cooldown-hours` from the target
+root's `pyproject.toml`. Omit the setting to disable it. Only positive integers
+are valid. Forward `--ignore-cooldown` only when explicitly requested. It skips
+the plugin age check for targets and companions. Preserve uv restrictions.
+Never retry a deferred review with the override on your own.
 
 ## Projects that use pip-tools
 
@@ -64,6 +70,10 @@ release from newer releases that all conflict. Use `skipped` for the reasons
 newer candidates were ruled out. If the baseline or resolver is unverified,
 explain the error. For a missing or stale lockfile, have the user refresh it.
 
+If the helper returns top-level `status: cooldown`, stop before changelog review.
+Use its reason, target version, and any top-level `compatibility` changes.
+A cooldown in `skipped` alone does not defer a selected eligible target.
+
 Read the discovered changelogs from the locked version through the target,
 starting with the first newer release. The helper also tries public GitHub
 releases without a token, then the changelog shipped in the target version's
@@ -84,17 +94,20 @@ Read helper JSON even on a nonzero exit. Apply these rules in order:
 2. `technical_error` if an operational failure prevents assessment. Examples
    include a stale baseline, missing tooling, unresolved network failure, or
    `unverified` resolver result in any file. Include the failing step and fix.
-3. `cannot_install` for `no_compatible_release`, a target conflict in any
+3. `cooldown` for helper status `cooldown`. Identify the deferred package,
+   version and required hours. Invalid settings or unverifiable upload times
+   produce `technical_error`.
+4. `cannot_install` for `no_compatible_release`, a target conflict in any
    file, a demonstrable project break, or required notes still unavailable
    after independent checks. Distinguish missing notes from a failed lookup
    that prevented verification. Ignore conflicts for skipped candidates.
-4. `needs_review` for uncertain scope, compatibility or impact, or divergent
+5. `needs_review` for uncertain scope, compatibility or impact, or divergent
    resolved versions. Give a specific check. Inspect `compatibility.divergent_versions`
    even when resolution succeeded. Name the discrepancy in the reason and
    list each file and version in the report.
-5. `companion_changes_required` if all checks passed but any other package
+6. `companion_changes_required` if all checks passed but any other package
    must change, including additions or removals.
-6. `no_blockers` only after successful resolution and complete impact review
+7. `no_blockers` only after successful resolution and complete impact review
    with no blockers or companion changes.
 
 ## Write the assessment
@@ -118,7 +131,7 @@ With `--json`, return exactly one object matching the plugin's
 [response schema](../../schemas/review-package-update.json). No code fences
 or surrounding prose. Escape Markdown newlines as JSON string escapes.
 
-- Set `schema_version` to `"1.0"`. Use the exact `verdict` above and a
+- Set `schema_version` to `"1.1"`. Use the exact `verdict` above and a
   non-empty `reason` suitable for logs and notifications.
 - Use canonical PyPI names throughout (lowercase, replacing runs of dots,
   underscores and hyphens with a hyphen). Set `package` to the requested name.
@@ -134,5 +147,5 @@ or surrounding prose. Escape Markdown newlines as JSON string escapes.
   Use an empty array if none. Never guess a version. Omit ambiguous companion entries
   from both collections and explain them by file. Treat incompatible proposals
   for one name as `needs_review` unless a higher-priority verdict applies.
-- Put the Markdown assessment in `report`. Only `technical_error` and
-  `invalid_target` allow an empty string. Always include all eight fields.
+- Put the Markdown assessment in `report`. Only `cooldown`, `technical_error`
+  and `invalid_target` allow an empty string. Always include all eight fields.

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Package update review 1.0",
+  "title": "Package update review 1.1",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -8,11 +8,11 @@
     "packages", "removed_packages", "report"
   ],
   "properties": {
-    "schema_version": {"const": "1.0"},
+    "schema_version": {"const": "1.1"},
     "verdict": {
       "enum": [
         "no_blockers", "companion_changes_required", "needs_review",
-        "cannot_install", "technical_error", "invalid_target"
+        "cannot_install", "technical_error", "invalid_target", "cooldown"
       ]
     },
     "reason": {"type": "string", "pattern": "\\S"},
@@ -34,7 +34,7 @@
     "name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
     "version": {"type": "string", "pattern": "^[^\\s]+$"}
   },
-  "if": {"properties": {"verdict": {"enum": ["technical_error", "invalid_target"]}}},
+  "if": {"properties": {"verdict": {"enum": ["technical_error", "invalid_target", "cooldown"]}}},
   "else": {"properties": {"report": {"pattern": "\\S"}}},
   "allOf": [
     {
