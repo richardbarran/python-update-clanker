@@ -10,6 +10,8 @@ Use this when planning an upgrade or returning to a project after a while. The g
 
 ### `review-package-update` — Review a dependency upgrade
 
+The skill automatically discovers dependency files in uv and pip-tools projects. Both require uv to be installed.
+
 Give the skill a PyPI distribution name and an optional target.
 
 - `review-package-update django` looks for the latest stable upgrade uv can resolve under the project's declared constraints.
@@ -19,21 +21,11 @@ Give the skill a PyPI distribution name and an optional target.
 For `bump` and exact targets, the dry run can relax the requested package's version bounds. The report lists any resulting companion package changes with their versions. The skill reviews release notes for the requested package and offers to show them with the report. The review leaves the target environment and lockfile untouched.
 
 Add `--json` to request a structured assessment from the skill. For example,
-use `review-package-update django 5.2.1 --json`. The skill discovers dependency
-files and returns a verdict, proposed package changes, and a Markdown report.
+use `review-package-update django 5.2.1 --json`. The response includes a verdict, proposed package changes, and a Markdown report.
 See the [response specification and examples](docs/review-package-update.md)
 and [JSON Schema](plugins/python-update-clanker/schemas/review-package-update.json).
 
-The skill also reviews projects that compile requirements with pip-tools. It passes each `.in` file to the helper, which checks it against the `.txt` file beside it.
-
-```sh
-uv run --script /path/to/bin/review_package_update.py django bump \
-  --requirements requirements/prod.in --requirements requirements/dev.in
-```
-
-List a file before any that use its compiled output. Both kinds of project need uv installed.
-
-When changelog discovery misses a release, the helper can fetch notes from a public GitHub release without a token. If that also fails, it reads the changelog shipped in the target version's source archive on PyPI, without extracting the archive or running its code. Any release still missing notes has a reason in the report.
+If the skill cannot find release notes, the report explains why.
 
 ### `run-pyupgrade` — Modernize Python source
 

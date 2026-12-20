@@ -36,6 +36,11 @@ release through the target. It checks relevant project usage, configuration,
 templates and tests. It does not independently review companion release notes
 or run the upgraded application. Keep normal MR review and CI checks.
 
+If the changelog omits a release, the helper checks public GitHub releases
+without a token. If notes are still missing, it looks for a changelog in the
+target version's source archive on PyPI. It reads the archive without
+extracting files or running code. The report explains any remaining gaps.
+
 ## Response fields
 
 The plugin maintains the [JSON Schema](../plugins/python-update-clanker/schemas/review-package-update.json)
