@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Guide to upgrading a Python codebase
 
+Read and follow the [plugin writing rules](../../WRITING.md) for all user-facing prose.
+
 Start by explaining which skills are relevant to the user's goal and why. Use the Django eligibility check in the [mechanical upgrade workflow](references/workflow.md) before recommending `run-django-upgrade`.
 
 - **`run-pyupgrade`** applies known Python syntax and standard-library rewrites for the oldest Python version the upgraded project must support. Use it when raising that minimum or modernizing code within the current version range. For example, targeting Python 3.10 can turn `typing.Optional[str]` into `str | None`.

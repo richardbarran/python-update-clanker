@@ -5,6 +5,8 @@ description: Review the next stable release (bump), an exact version, or the lat
 
 # Review a package update
 
+Read and follow the [plugin writing rules](../../WRITING.md) for all user-facing prose.
+
 Accept a Python distribution name and an optional target. Omit the target to
 find the latest stable upgrade that uv can resolve under the project's declared
 constraints. Pass `bump` for the next stable release in version order, or
