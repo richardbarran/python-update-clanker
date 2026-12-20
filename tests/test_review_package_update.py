@@ -640,6 +640,42 @@ class ReleaseNotesTest(unittest.TestCase):
         entry = self.notes('1.2', responses=broken, files={'alpha-1.2/CHANGES.md': self.CHANGES})['1.2']
         self.assertEqual(entry['status'], 'found')
 
+    def github_error_notes(self, code, headers, body=b'', files=None):
+        url = 'https://api.github.com/repos/a/alpha/releases/tags/v1.2'
+        error = HTTPError(url, code, 'Forbidden' if code == 403 else 'Too Many Requests', headers, io.BytesIO(body))
+        info = {'home_page': 'https://github.com/a/alpha'}
+        return self.notes('1.2', info=info, responses={url: error}, files=files)['1.2']
+
+    def test_github_rate_limits(self):
+        exhausted = {'X-RateLimit-Remaining': '0', 'X-RateLimit-Reset': '1893456000'}
+        for code, headers, body, retry in (
+            (403, exhausted, b'', 'Retry at 2030-01-01 00:00:00 UTC.'),
+            (403, {'retry-after': '90'}, b'', 'Retry after 90 seconds.'),
+            (403, {'X-RateLimit-Remaining': '42'}, b'{"message":"You have exceeded a secondary rate limit."}', None),
+            (429, {}, b'', None),
+            (429, {'X-RateLimit-Remaining': '0', 'X-RateLimit-Reset': 'invalid'}, b'', None),
+        ):
+            with self.subTest(code=code, headers=headers):
+                entry = self.github_error_notes(code, headers, body)
+                self.assertEqual(entry['status'], 'lookup_failed')
+                self.assertIn('GitHub API rate limit exceeded.', entry['reason'])
+                if retry:
+                    self.assertIn(retry, entry['reason'])
+                else:
+                    self.assertNotIn('Retry', entry['reason'])
+
+    def test_github_permission_error(self):
+        for body in (b'{"message":"Resource not accessible"}', b'Forbidden'):
+            entry = self.github_error_notes(403, {}, body)
+            self.assertEqual(entry['status'], 'lookup_failed')
+            self.assertIn('HTTP Error 403: Forbidden', entry['reason'])
+            self.assertNotIn('rate limit', entry['reason'])
+
+    def test_archive_supplies_notes_after_github_rate_limit(self):
+        entry = self.github_error_notes(429, {}, files={'alpha-1.2/CHANGES.md': self.CHANGES})
+        self.assertEqual(entry['status'], 'found')
+        self.assertEqual(entry['file'], 'alpha-1.2/CHANGES.md')
+
     def test_download_exceeds_reported_size(self):
         with mock.patch.object(reviewer, 'MAX_SDIST_BYTES', 10):
             notes = self.notes(

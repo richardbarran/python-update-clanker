@@ -273,6 +273,31 @@ def github_repository(name):
     return None
 
 
+def github_rate_limit_reason(error):
+    headers = {key.lower(): value for key, value in (error.headers or {}).items()}
+    exhausted = headers.get('x-ratelimit-remaining') == '0'
+    delay = headers.get('retry-after', '')
+    if error.code == 403 and not exhausted and not delay.isdecimal():
+        try:
+            body = json.loads(error.read(8192))
+        except (ValueError, OSError, HTTPException):
+            return None
+        message = body.get('message') if isinstance(body, dict) else None
+        if not isinstance(message, str) or 'rate limit' not in message.lower():
+            return None
+
+    reason = 'GitHub API rate limit exceeded.'
+    if delay.isdecimal():
+        return f'{reason} Retry after {delay} seconds.'
+    if exhausted and 'x-ratelimit-reset' in headers:
+        try:
+            reset = datetime.fromtimestamp(int(headers['x-ratelimit-reset']), timezone.utc)
+        except (ValueError, OverflowError, OSError):
+            return reason
+        return f'{reason} Retry at {reset:%Y-%m-%d %H:%M:%S} UTC.'
+    return reason
+
+
 def github_release_notes(repository, version):
     for tag in (f'v{version}', version):
         request = Request(
@@ -285,6 +310,10 @@ def github_release_notes(repository, version):
         except HTTPError as error:
             if error.code == 404:
                 continue
+            if error.code in (403, 429):
+                reason = github_rate_limit_reason(error)
+                if reason:
+                    raise ValueError(reason) from error
             raise
         return {
             'status': 'found',
@@ -376,6 +405,8 @@ def better_notes(current, new):
 
 
 def release_notes(name, versions):
+    # If we hit GitHub rate limits, consider setting CHANGELOGS_GITHUB_API_TOKEN
+    # for the changelogs library. Our direct GitHub fallback remains unauthenticated.
     # changelogs uses imp, which was removed in Python 3.12.
     lookup = (
         'import contextlib, json, sys\n'
