@@ -1,22 +1,25 @@
 ---
 name: review-package-update
-description: Review the next stable release (bump), an exact version, or the latest compatible PyPI upgrade for a package locked in a uv project or pinned in pip-tools requirements files. Return Markdown or a structured assessment with --json. Check dependency resolution and upstream release notes for changes that could break project code.
+description: Review the next stable release (bump), the next compatible release, an exact version, or the latest compatible PyPI upgrade for a package locked in a uv project or pinned in pip-tools requirements files. Return Markdown or a structured assessment with --json. Check dependency resolution and upstream release notes for changes that could break project code.
 ---
 
 # Review a package update
 
 Read and follow the [plugin writing rules](../../WRITING.md) for all user-facing prose.
 
-Accept `PACKAGE [TARGET] [--ignore-cooldown] [--json]`. Consume `--json` here. Never pass it to the
+Accept `PACKAGE [TARGET] [--max-update {patch,minor}] [--ignore-cooldown] [--json]`. Consume `--json` here. Never pass it to the
 Python helper, which always emits evidence for your assessment. In JSON mode,
 apply the response rules below even on early exits. Do not ask questions,
 offer follow-up help, or make changes.
 
 Omit the target to find the latest stable upgrade that uv can resolve under
-the project's declared constraints. Pass `bump` for the next stable release in version order, or
-pass an exact newer PEP 440 version published on PyPI with a non-yanked file.
-An explicit review relaxes any of the project's version bounds that exclude
-the requested package version for the dry run.
+the project's declared constraints. Pass `bump` for the next stable release in version order,
+`next-compatible` for the earliest stable release that resolves, or an exact newer PEP 440
+version published on PyPI with a non-yanked file. These targets relax bounds that
+exclude the candidate version on the requested package for the dry run.
+With `next-compatible`, `--max-update patch` keeps the current major and minor, and
+`--max-update minor` keeps the current major and includes patch releases.
+Both ceilings keep the current version epoch. Omit the option for an unrestricted search.
 
 Check the target project's instructions, dependency documentation, configuration,
 and lockfiles. Identify the uv project root or all applicable pip-tools input
@@ -26,7 +29,11 @@ and explain what to check. Never silently omit a requirements set.
 
 From the target project root, run
 `uv run --script /absolute/path/to/bin/review_package_update.py PACKAGE [TARGET]` using
-the plugin's `bin` directory, two levels above this skill directory. uv runs the
+the plugin's `bin` directory, two levels above this skill directory. Forward
+`--max-update` with `next-compatible` when supplied. Every mode looks up uv pins
+across all dependency groups and extras. If uv reports a conflict between
+groups or extras, report the export failure and identify the conflicting
+selections. Never silently omit a group or extra. uv runs the
 helper with isolated tooling dependencies. The review leaves the target
 environment, lockfile, and source files untouched.
 
@@ -66,8 +73,9 @@ Report the outcome for each file when they differ.
 
 Use `locked_version`, `target_version`, and the version-keyed `releases` in the
 JSON output. Report an invalid target with its reason. Distinguish no newer stable
-release from newer releases that all conflict. Use `skipped` for the reasons
-newer candidates were ruled out. If the baseline or resolver is unverified,
+release within the requested ceiling from newer releases that all conflict.
+For `no_newer_release`, mention the ceiling if supplied. Use `skipped` to
+explain why candidates were ruled out. If the baseline or resolver is unverified,
 explain the error. For a missing or stale lockfile, have the user refresh it.
 
 If the helper returns top-level `status: cooldown`, stop before changelog review.

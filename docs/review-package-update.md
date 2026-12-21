@@ -4,11 +4,15 @@ Use the [review-package-update skill](../plugins/python-update-clanker/skills/re
 in the target checkout. Use your agent's skill invocation syntax with these arguments.
 
 ```text
-review-package-update PACKAGE [TARGET] [--ignore-cooldown] [--json]
+review-package-update PACKAGE [TARGET] [--max-update {patch,minor}] [--ignore-cooldown] [--json]
 ```
 
 - Omit `TARGET` for the latest stable upgrade allowed by the project's constraints.
 - Use `bump` for the next stable release, even if it conflicts.
+- Use `next-compatible` for the earliest stable release that resolves. Add
+  `--max-update patch` to stay within the current major and minor or
+  `--max-update minor` to stay within the current major. Both ceilings keep
+  the current version epoch.
 - Supply an exact newer PEP 440 version for a specific release. PyPI must have
   at least one non-yanked file for it.
 
@@ -24,6 +28,9 @@ It discovers dependency files without requiring paths from the caller.
 It leaves the checkout and target environment unchanged.
 
 - For uv, the resolver checks the lock across the declared Python range.
+  Every mode checks the locked versions across all dependency groups and extras.
+  If uv cannot export them together, the review reports a technical error
+  with the uv diagnostic.
 - For pip-tools, the skill checks each applicable `.in` file against its
   adjacent compiled `.txt`. It processes inputs before files that use their
   compiled output. Results cover the compilation platform and the Python
@@ -63,6 +70,9 @@ eligibility from upload times, the skill returns `technical_error`.
   It skips recent candidates and proposals that require recent companions.
   If none qualifies and at least one was deferred, it reports the newest
   deferred candidate.
+- `next-compatible` tries stable releases from oldest to newest within the
+  requested ceiling. It uses the same cooldown checks and reports the oldest
+  deferred candidate if none qualifies.
 - `bump` checks only the next stable release. An exact target checks only that
   version. Neither mode substitutes a different version.
 - After resolution, the helper queries PyPI for companion additions, upgrades
@@ -119,7 +129,7 @@ excluding skipped candidates when a later choice succeeds.
 
 | Priority | Verdict | Condition | Suggested caller action |
 | --- | --- | --- | --- |
-| 1 | `invalid_target` | Malformed, unavailable, yanked-only or non-newer target, or no newer release before applying the cooldown. | Stop and log the reason. |
+| 1 | `invalid_target` | Malformed, unavailable, yanked-only or non-newer target, or no newer stable release within the requested ceiling before applying the cooldown. | Stop and log the reason. |
 | 2 | `technical_error` | An operational failure prevents assessment. Examples include network failures, missing or stale locks, and resolver execution errors. | Stop and log the failing step. |
 | 3 | `cooldown` | The target or a proposed companion is too recent. | Retry later. |
 | 4 | `cannot_install` | Python or dependency conflict, no compatible release, confirmed project break, or required notes unavailable after independent checks. | Notify a developer. |

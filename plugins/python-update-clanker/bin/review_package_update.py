@@ -204,12 +204,12 @@ class Cooldown:
 
 
 def target_version(value):
-    if value == 'bump':
+    if value in ('bump', 'next-compatible'):
         return value
     try:
         return Version(value)
     except InvalidVersion as error:
-        raise argparse.ArgumentTypeError("expected 'bump' or a PEP 440 version") from error
+        raise argparse.ArgumentTypeError("expected 'bump', 'next-compatible', or a PEP 440 version") from error
 
 
 def extract_notes(content, name, versions):
@@ -609,16 +609,23 @@ def locked_project(name):
     if not Path('uv.lock').is_file():
         raise ValueError('uv.lock is missing. Create a current lockfile before reviewing.')
     python = uv_output('python', 'find', '--no-python-downloads')
-    exported = uv_output(
-        'export',
-        '--locked',
-        '--format',
-        'requirements-txt',
-        '--no-hashes',
-        '--no-header',
-        '--no-annotate',
-        '--no-emit-project',
-    )
+    try:
+        exported = uv_output(
+            'export',
+            '--locked',
+            '--all-groups',
+            '--all-extras',
+            '--format',
+            'requirements-txt',
+            '--no-hashes',
+            '--no-header',
+            '--no-annotate',
+            '--no-emit-project',
+        )
+    except ValueError as error:
+        raise ValueError(
+            f'uv could not export the locked dependencies across all groups and extras: {error}'
+        ) from error
     environment = probe_environment(python)
     matches = []
     for line in exported.splitlines():
@@ -904,10 +911,11 @@ class RequirementsProject:
         return compatibility
 
 
-def review(name, target=None, requirements=(), ignore_cooldown=False):
+def review(name, target=None, requirements=(), ignore_cooldown=False, max_update=None):
     hours = cooldown_hours()
     cooldown = Cooldown(hours) if hours and not ignore_cooldown else None
     explicit = target is not None
+    next_compatible = target == 'next-compatible'
     if requirements:
         project = RequirementsProject(name, requirements)
         environment = project.environment
@@ -946,6 +954,20 @@ def review(name, target=None, requirements=(), ignore_cooldown=False):
     elif not stable:
         report['status'] = 'no_next_release' if target == 'bump' else 'no_newer_release'
         return report
+    elif next_compatible:
+        candidates = stable
+        if max_update:
+            candidates = [
+                version
+                for version in stable
+                if (version.epoch, version.major) == (installed.epoch, installed.major)
+                and (max_update == 'minor' or version.minor == installed.minor)
+            ]
+            if not candidates:
+                report.update(
+                    status='no_newer_release', reason=f'No newer stable release within --max-update {max_update}.'
+                )
+                return report
     else:
         candidates = stable[:1] if target == 'bump' else reversed(stable)
 
@@ -955,15 +977,18 @@ def review(name, target=None, requirements=(), ignore_cooldown=False):
         compatibility = None
         if not reason:
             compatibility = check(version)
-            if compatibility['status'] == 'cannot_install' and not explicit:
+            if compatibility['status'] == 'cannot_install' and (not explicit or next_compatible):
                 report.setdefault('skipped', {})[str(version)] = compatibility['reason']
                 continue
+            if compatibility['status'] == 'unverified' and next_compatible:
+                report.update(status='unverified', target_version=str(version), reason=compatibility['reason'])
+                return report
             if cooldown and compatibility['status'] == 'compatible_with_companion_changes':
                 reason = cooldown.companion_reason(compatibility)
         if not reason:
             break
 
-        # Automatic selection can fall back. Exact and bump have one candidate.
+        # Keep the first deferred release in search order.
         if deferred is None:
             deferred = {'status': 'cooldown', 'target_version': str(version), 'reason': reason}
             if compatibility:
@@ -988,8 +1013,9 @@ def main():
         'target',
         nargs='?',
         type=target_version,
-        help="'bump', an exact newer version, or omit for the latest compatible release",
+        help="'bump', 'next-compatible', an exact newer version, or omit for the latest compatible release",
     )
+    parser.add_argument('--max-update', choices=('patch', 'minor'), help='Version ceiling for next-compatible')
     parser.add_argument(
         '--requirements',
         action='append',
@@ -1004,13 +1030,15 @@ def main():
         help='Bypass the plugin cooldown for this review without changing uv settings.',
     )
     args = parser.parse_args()
+    if args.max_update and args.target != 'next-compatible':
+        parser.error('--max-update requires next-compatible')
     try:
-        report = review(args.package, args.target, args.requirements, args.ignore_cooldown)
+        report = review(args.package, args.target, args.requirements, args.ignore_cooldown, args.max_update)
     except (ValueError, OSError, HTTPException, subprocess.SubprocessError) as error:
         print(json.dumps({'status': 'unverified', 'reason': str(error)}))
         return 1
     print(json.dumps(report, indent=2))
-    return int(report.get('status') == 'invalid_target')
+    return int(report.get('status') in ('invalid_target', 'unverified'))
 
 
 if __name__ == '__main__':

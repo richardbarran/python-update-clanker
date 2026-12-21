@@ -71,8 +71,10 @@ class ReviewCase(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def wheel(self, name, version, *requirements):
+    def wheel(self, name, version, *requirements, requires_python=None):
         metadata = f'Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n'
+        if requires_python:
+            metadata += f'Requires-Python: {requires_python}\n'
         metadata += ''.join(f'Requires-Dist: {requirement}\n' for requirement in requirements)
         info = f'{name}-{version}.dist-info'
         with ZipFile(self.wheels / f'{name}-{version}-py3-none-any.whl', 'w') as archive:
@@ -235,6 +237,106 @@ class UvProjectReview(ReviewCase):
         self.assertEqual(compatibility['status'], 'compatible')
         self.assertEqual(compatibility['relaxed_requirements'], ['alpha==1.0'])
 
+    def test_next_compatible_skips_conflicts_and_reviews_intervening_releases(self):
+        self.lock('alpha==1.0', 'beta==1.0')
+        self.wheel('alpha', '1.0.1', 'beta>=2')
+        self.wheel('alpha', '1.0.2', 'beta', requires_python='>=99')
+        self.wheel('alpha', '1.0.3', 'beta')
+        for ceiling in ('patch', 'minor'):
+            with self.subTest(ceiling=ceiling):
+                report = self.review('alpha', 'next-compatible', '--max-update', ceiling)
+                self.assertEqual(report['target_version'], '1.0.3')
+                self.assertEqual(list(report['skipped']), ['1.0.1', '1.0.2'])
+                self.assertEqual(list(report['releases']), ['1.0.1', '1.0.2', '1.0.3'])
+
+    def test_next_compatible_respects_the_version_ceiling(self):
+        self.lock('alpha==1.0')
+        report = self.review('alpha', 'next-compatible', '--max-update', 'patch')
+        self.assertEqual(report['status'], 'no_newer_release')
+        self.assertEqual(self.review('alpha', 'next-compatible', '--max-update', 'minor')['target_version'], '1.1')
+        self.lock('alpha==1.1')
+        report = self.review('alpha', 'next-compatible', '--max-update', 'minor')
+        self.assertEqual(report['status'], 'no_newer_release')
+        self.assertEqual(self.review('alpha', 'next-compatible')['target_version'], '2.0')
+
+    def test_next_compatible_all_patch_releases_conflict(self):
+        self.lock('alpha==1.0', 'beta==1.0')
+        self.wheel('alpha', '1.0.1', 'beta>=2')
+        report = self.review('alpha', 'next-compatible', '--max-update', 'patch')
+        self.assertEqual(report['status'], 'no_compatible_release')
+        self.assertEqual(list(report['skipped']), ['1.0.1'])
+
+    def test_next_compatible_target_cooldown(self):
+        self.lock('alpha==1.0')
+        self.configure_cooldown()
+        recent = datetime.now(timezone.utc).isoformat()
+        self.uploads['alpha', '1.1'] = [recent]
+        report = self.review('alpha', 'next-compatible')
+        self.assertEqual(report['target_version'], '2.0')
+        self.assertIn('cooldown', report['skipped']['1.1'])
+        self.uploads['alpha', '2.0'] = [recent]
+        report = self.review('alpha', 'next-compatible')
+        self.assertEqual(report['status'], 'cooldown')
+        self.assertEqual(report['target_version'], '1.1')
+        self.assertFalse(report['releases'])
+        self.assertEqual(self.review('alpha', 'next-compatible', '--ignore-cooldown')['target_version'], '1.1')
+
+    def test_next_compatible_companion_cooldown(self):
+        self.lock('alpha==1.0', 'beta==1.0')
+        self.lock('alpha==1.0', 'beta')
+        self.wheel('alpha', '1.0.1', 'beta>=2')
+        self.configure_cooldown()
+        self.uploads['beta', '2.0'] = [datetime.now(timezone.utc).isoformat()]
+        report = self.review('alpha', 'next-compatible')
+        self.assertEqual(report['target_version'], '1.1')
+        self.assertIn('beta 2.0', report['skipped']['1.0.1'])
+        report = self.review('alpha', 'next-compatible', '--max-update', 'patch')
+        self.assertEqual(report['status'], 'cooldown')
+        self.assertEqual(report['target_version'], '1.0.1')
+        self.assertIn('beta 2.0', report['reason'])
+
+    def test_all_modes_find_non_default_groups_and_extras(self):
+        for section in ('dependency-groups', 'project.optional-dependencies'):
+            self.lock()
+            path = Path('pyproject.toml')
+            with path.open('a') as project:
+                project.write(f'\n[{section}]\nproduction = ["alpha==1.0"]\n')
+            subprocess.run(['uv', 'lock'], check=True, capture_output=True)
+            for args in [('bump',), ('1.1',), ('next-compatible',), ()]:
+                with self.subTest(section=section, args=args):
+                    if not args:
+                        # Keep the existing lock while permitting a newer release.
+                        path.write_text(path.read_text().replace('alpha==1.0', 'alpha<2'))
+                        subprocess.run(['uv', 'lock'], check=True, capture_output=True)
+                    report = self.review('alpha', *args)
+                    self.assertEqual(report['locked_version'], '1.0')
+                    self.assertEqual(report['target_version'], '1.1')
+                    relaxed = report['releases']['1.1']['compatibility']['relaxed_requirements']
+                    self.assertEqual(relaxed, ['alpha==1.0'] if args else [])
+
+    def test_conflicting_extras_report_export_error(self):
+        self.lock()
+        with Path('pyproject.toml').open('a') as project:
+            project.write(
+                '\n[project.optional-dependencies]\na = ["alpha==1.0"]\nb = ["alpha==1.1"]\n'
+                '[tool.uv]\nconflicts = [[{extra="a"}, {extra="b"}]]\n'
+            )
+        subprocess.run(['uv', 'lock'], check=True, capture_output=True)
+        report = self.review('alpha', code=1)
+        self.assertEqual(report['status'], 'unverified')
+        self.assertIn('conflict', report['reason'].lower())
+
+    def test_next_compatible_surfaces_unverified_resolution(self):
+        self.lock('alpha==1.0')
+        with mock.patch.object(
+            reviewer, 'check_candidate', return_value={'status': 'unverified', 'reason': 'resolver unavailable'}
+        ) as check:
+            report = self.review('alpha', 'next-compatible', code=1)
+        self.assertEqual(report['status'], 'unverified')
+        self.assertEqual(report['target_version'], '1.1')
+        self.assertEqual(report['reason'], 'resolver unavailable')
+        check.assert_called_once()
+
     def test_exact_target_reports_companion_changes(self):
         self.lock('alpha==1.0', 'beta<2')
         self.lock('alpha==1.0', 'beta')
@@ -282,6 +384,14 @@ class UvProjectReview(ReviewCase):
 class RequirementsReview(ReviewCase):
     def compatibility(self, report):
         return report['releases'][report['target_version']]['compatibility']
+
+    def test_next_compatible_skips_conflicting_patch_in_requirements(self):
+        self.write({'prod.in': 'alpha==1.0\nbeta==1.0\n', 'prod.txt': 'alpha==1.0\nbeta==1.0\n'})
+        self.wheel('alpha', '1.0.1', 'beta>=2')
+        self.wheel('alpha', '1.0.2', 'beta')
+        report = self.review('alpha', 'next-compatible', '--max-update', 'patch', '--requirements', 'prod.in')
+        self.assertEqual(report['target_version'], '1.0.2')
+        self.assertEqual(list(report['skipped']), ['1.0.1'])
 
     def test_companion_cooldown_in_requirements(self):
         self.write(
