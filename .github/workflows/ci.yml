@@ -22,15 +22,19 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.14"]
     steps:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v7
 
       - name: Run tests
         run: |
-          uv run --no-project \
+          uv run --no-project --python "${{ matrix.python }}" \
             --with jsonschema \
             --with markdown-it-py \
-            --with "packaging>=24.2" \
+            --with "packaging>=26.4" \
             --with tomlkit \
             python -m unittest discover -s tests -v

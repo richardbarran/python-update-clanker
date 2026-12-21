@@ -2,6 +2,8 @@
 
 Modernize Python and Django code, find deprecation warnings, and fix them in reviewable groups with Codex or Claude Code.
 
+To find available updates without an agent, [list direct dependency candidates](docs/list-candidates.md) in Markdown or JSON.
+
 ## Choose a skill
 
 ### `upgrade-guide` — Find a starting point

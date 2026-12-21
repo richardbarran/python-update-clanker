@@ -128,6 +128,12 @@ def published_releases(name):
     return versions
 
 
+def stable_upgrades(published, installed):
+    return sorted(
+        version for version in published if version > installed and not (version.is_prerelease or version.local)
+    )
+
+
 def cooldown_hours():
     path = Path('pyproject.toml')
     if not path.is_file():
@@ -160,7 +166,7 @@ class Cooldown:
             self.releases[name] = published_releases(name)
         return self.releases[name]
 
-    def reason(self, name, version):
+    def first_upload(self, name, version):
         times = self.published(name).get(version, [])
         uploads = []
         for value in times:
@@ -173,11 +179,14 @@ class Cooldown:
                     uploads.append(uploaded)
         if not uploads:
             raise ValueError(f'Cannot verify the PyPI upload time for {name} {version}.')
+        return min(uploads), len(uploads) == len(times)
+
+    def reason(self, name, version):
         # One sufficiently old upload proves eligibility even if another lacks a time.
-        first = min(uploads)
+        first, complete = self.first_upload(name, version)
         if (self.now - first).total_seconds() >= self.hours * 3600:
             return None
-        if len(uploads) != len(times):
+        if not complete:
             raise ValueError(f'Incomplete PyPI upload times for {name} {version}.')
         return f'{name} {version} is within the {self.hours}-hour cooldown.'
 
@@ -927,9 +936,7 @@ def review(name, target=None, requirements=(), ignore_cooldown=False):
         'releases': {},
     }
     published = cooldown.published(name) if cooldown else published_releases(name)
-    stable = sorted(
-        version for version in published if version > installed and not (version.is_prerelease or version.local)
-    )
+    stable = stable_upgrades(published, installed)
     if isinstance(target, Version):
         if target <= installed or target not in published:
             report['status'] = 'invalid_target'
