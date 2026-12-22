@@ -25,7 +25,8 @@ Calling it directly skips the project impact assessment.
 
 The skill reads the project's documentation, configuration and lockfiles.
 It discovers dependency files without requiring paths from the caller.
-It leaves the checkout and target environment unchanged.
+The helper resolves the proposal without updating the project's lockfiles or
+installing the candidate into the project environment.
 
 - For uv, the resolver checks the lock across the declared Python range.
   Every mode checks the locked versions across all dependency groups and extras.
@@ -47,6 +48,53 @@ If the changelog omits a release, the helper checks public GitHub releases
 without a token. If notes are still missing, it looks for a changelog in the
 target version's source archive on PyPI. It reads the archive without
 extracting files or running code. The report explains any remaining gaps.
+
+## Security
+
+`no_blockers` means the release passed the compatibility review. The review
+uses release notes and project usage. When the helper opens a source archive,
+it reads the changelog files only. Malware in a build script or wheel can
+therefore go unnoticed.
+
+uv can run a package's build backend to obtain dependency metadata before you
+approve the update, including during a dry run. This applies to the target
+release and other dependencies. See
+[uv's dependency metadata documentation](https://docs.astral.sh/uv/concepts/resolution/#dependency-metadata).
+
+- Set a [release cooldown](#release-cooldown) to give PyPI time to quarantine
+  reported malware. Three days is a reasonable starting point. Use uv's
+  `exclude-newer` to enforce the cutoff during resolution. The plugin checks
+  companion release ages after resolution. See
+  [PyPI's cooldown guidance](https://blog.pypi.org/posts/2026-04-02-incident-report-litellm-telnyx-supply-chain-attack/#dependency-cooldowns).
+- Run the review, first install and tests in an isolated, disposable environment
+  with test data. Keep production access, credentials, the SSH agent, host
+  home directories and the container runtime socket outside that environment.
+
+Where possible, disable source builds for third-party dependencies. Add
+this setting to the target project's `pyproject.toml` in the review environment.
+
+```toml
+[tool.uv]
+no-build = true
+```
+
+If the project uses `uv.toml`, set `no-build = true` at its top level instead.
+This setting also affects other uv operations in that project. In uv 0.13.6,
+the project setting blocked a source-only dependency in both `uv lock --dry-run`
+and `uv pip compile`. Setting `UV_NO_BUILD=1` alone still allowed the build
+backend to run during `uv pip compile`.
+
+With [source builds disabled](https://docs.astral.sh/uv/reference/settings/#no-build),
+resolution can fail if a dependency has no usable wheel. uv can reuse cached
+wheels and may still build workspace projects and editable dependencies.
+Keep the environment isolated. The helper also runs third-party tooling
+in separate uv environments, outside the target project's build policy.
+
+For initial discovery, [list candidates](list-candidates.md) reads existing
+pins and queries PyPI without resolving or building candidate releases.
+
+These controls reduce exposure during review and testing. An undetected
+malicious release can still run with production permissions after deployment.
 
 ## Release cooldown
 

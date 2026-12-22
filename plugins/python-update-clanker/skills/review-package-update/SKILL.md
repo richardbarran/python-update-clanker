@@ -34,8 +34,11 @@ the plugin's `bin` directory, two levels above this skill directory. Forward
 across all dependency groups and extras. If uv reports a conflict between
 groups or extras, report the export failure and identify the conflicting
 selections. Never silently omit a group or extra. uv runs the
-helper with isolated tooling dependencies. The review leaves the target
-environment, lockfile, and source files untouched.
+helper with isolated tooling dependencies. The helper does not install the
+candidate into the project environment or update the project's lockfiles.
+Resolving dependencies can execute third-party build backends even in a dry
+run. Run reviews in a disposable environment without sensitive credentials
+or production access. Preserve restrictions on source builds.
 
 The helper reads `[tool.python-update-clanker].cooldown-hours` from the target
 root's `pyproject.toml`. Omit the setting to disable it. Only positive integers
@@ -116,7 +119,8 @@ Read helper JSON even on a nonzero exit. Apply these rules in order:
 6. `companion_changes_required` if all checks passed but any other package
    must change, including additions or removals.
 7. `no_blockers` only after successful resolution and complete impact review
-   with no blockers or companion changes.
+   with no blockers or companion changes. Describe this as a compatibility
+   verdict. Never present it as evidence that a package is free of malware.
 
 ## Write the assessment
 

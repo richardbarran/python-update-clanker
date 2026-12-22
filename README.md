@@ -21,7 +21,7 @@ Give the skill a PyPI distribution name and an optional target.
 - `review-package-update django next-compatible --max-update patch` reviews the first stable patch release that resolves.
 - `review-package-update django 5.2.1` reviews that exact version if it is newer than the locked version and has a non-yanked PyPI file.
 
-For `bump`, `next-compatible` and exact targets, the dry run can relax the requested package's version bounds. The report lists any resulting companion package changes with their versions. The skill reviews release notes for the requested package and offers to show them with the report. The review leaves the target environment and lockfile untouched.
+For `bump`, `next-compatible` and exact targets, the dry run can relax the requested package's version bounds. The report lists any resulting companion package changes with their versions. The skill reviews release notes for the requested package and offers to show them with the report.
 
 Add `--json` to request a structured assessment from the skill. For example,
 use `review-package-update django 5.2.1 --json`. The response includes a verdict, proposed package changes, and a Markdown report.
@@ -29,6 +29,9 @@ See the [response specification and examples](docs/review-package-update.md)
 and [JSON Schema](plugins/python-update-clanker/schemas/review-package-update.json).
 
 If the skill cannot find release notes, the report explains why.
+
+Reviewing a package can run its build backend. See
+[security guidance for package reviews](docs/review-package-update.md#security).
 
 #### Optional release cooldown
 
