@@ -135,7 +135,18 @@ release notes. Leave companion package safety reviews to separate runs.
 For a uv project, the resolver checks the lock across its declared Python range.
 
 By default, respond in Markdown with a human-readable outcome and offer to
-display the relevant changelog entries.
+display the relevant changelog entries. When asked to show the changelog,
+display the upstream entry in the helper's `changelog.text` or the verified
+upstream source, subject to applicable quotation limits. Keep the wording and
+order. You may reformat markup such as reStructuredText for readability. If
+the user asks for raw text, preserve the original markup. Keep commentary
+outside the entry.
+
+Use the URL associated with the extracted entry. For a source archive, name
+the archive member in `changelog.file` and label the link as the release's PyPI
+files page. If the helper provides no URL, link only to a source you have
+checked contains that exact version's entry. Never infer a documentation URL
+or version anchor.
 
 ## JSON mode
 

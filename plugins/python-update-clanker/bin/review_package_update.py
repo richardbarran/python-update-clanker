@@ -260,7 +260,14 @@ def extract_notes(content, name, versions):
             ),
             len(lines),
         )
-        notes[key] = {'status': 'found', 'text': ''.join(lines[start:end]).strip()}
+        # Drop only standalone reStructuredText anchors for the next heading.
+        # Keep the current release's named links, including URLs ending in a colon.
+        if end < len(lines):
+            while end > start and (
+                not lines[end - 1].strip() or re.fullmatch(r'\.\. _(?:[^:\n]|:(?!\s))+:\s*', lines[end - 1])
+            ):
+                end -= 1
+        notes[key] = {'status': 'found', 'text': ''.join(lines[start:end]).strip('\r\n')}
     return notes
 
 
@@ -413,19 +420,40 @@ def better_notes(current, new):
     return best
 
 
+def linked_notes(documents, name, versions):
+    reason = (
+        'No heading matches this version in the linked changelog.'
+        if documents
+        else "No changelog was found through the project's links."
+    )
+    notes = {str(version): {'status': 'missing', 'reason': reason} for version in versions}
+    for document in documents:
+        url = document.get('url')
+        try:
+            parsed = urlsplit(url or '')
+            valid_url = parsed.scheme in {'http', 'https'} and parsed.hostname and not parsed.username
+        except ValueError:
+            valid_url = False
+        for version, entry in extract_notes(document['content'], name, versions).items():
+            current = notes[version]
+            if entry['status'] == 'missing' or current['status'] == 'suspect':
+                continue
+            if entry['status'] == 'found' and valid_url:
+                entry['url'] = url
+            if current['status'] == entry['status'] == 'found':
+                if current['text'] != entry['text']:
+                    notes[version] = {'status': 'suspect', 'reason': 'Conflicting linked changelog entries.'}
+                    continue
+                if 'url' in current:
+                    continue
+            notes[version] = entry
+    return notes
+
+
 def release_notes(name, versions):
     # If we hit GitHub rate limits, consider setting CHANGELOGS_GITHUB_API_TOKEN
     # for the changelogs library. Our direct GitHub fallback remains unauthenticated.
     # changelogs uses imp, which was removed in Python 3.12.
-    lookup = (
-        'import contextlib, json, sys\n'
-        'with contextlib.redirect_stdout(sys.stderr):\n'
-        '    import changelogs\n'
-        '    def raw_content(content, **kwargs):\n'
-        "        return {'content': content} if content else {}\n"
-        "    result = changelogs.get(sys.argv[1], functions={'parse': raw_content})\n"
-        'print(json.dumps(result))'
-    )
     try:
         result = json.loads(
             uv_output(
@@ -437,24 +465,14 @@ def release_notes(name, versions):
                 '--with',
                 'changelogs==0.15.0',
                 'python',
-                '-c',
-                lookup,
+                str(Path(__file__).with_name('changelog_documents.py')),
                 name,
             )
         )
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         notes = {str(version): {'status': 'lookup_failed', 'reason': str(error)} for version in versions}
     else:
-        content = result.get('content', '')
-        reason = (
-            'No heading matches this version in the linked changelog.'
-            if content
-            else "No changelog was found through the project's links."
-        )
-        notes = {
-            version: {'reason': reason} | entry if entry['status'] == 'missing' else entry
-            for version, entry in extract_notes(content, name, versions).items()
-        }
+        notes = linked_notes(result.get('documents', []), name, versions)
 
     def pending():
         return [version for version in versions if notes[str(version)]['status'] != 'found']

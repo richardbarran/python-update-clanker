@@ -44,7 +44,17 @@ release through the target. It checks relevant project usage, configuration,
 templates and tests. It does not independently review companion release notes
 or run the upgraded application. Keep normal MR review and CI checks.
 
-If the changelog omits a release, the helper checks public GitHub releases
+On request, the skill displays upstream changelog entries with their original
+wording and order, subject to applicable quotation limits. It can reformat
+markup for readability and preserves that markup for requests for raw text.
+It links to the source used for the entry when available. For entries shipped
+in a source archive, it identifies the archive member and links to the release
+files on PyPI.
+
+The helper reads linked documents separately so that text from one document
+cannot spill into another release. Identical entries share a single citation
+when available. If linked documents disagree about a release or omit it,
+the helper checks public GitHub releases
 without a token. If notes are still missing, it looks for a changelog in the
 target version's source archive on PyPI. It reads the archive without
 extracting files or running code. The report explains any remaining gaps.

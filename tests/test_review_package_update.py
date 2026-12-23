@@ -594,7 +594,7 @@ class ReleaseNotesTest(unittest.TestCase):
         'CHANGES  1.1   27/04/2026\n---------------------------\n    * first\n'
     )
 
-    def notes(self, *versions, linked='', info=None, files=None, responses=None, suffix='.tar.gz'):
+    def notes(self, *versions, linked='', sources=None, info=None, files=None, responses=None, suffix='.tar.gz'):
         """Look up alpha's notes with every network response replaced."""
         filename = f'alpha-{versions[-1]}{suffix}'
         archive = self.archive(files, suffix) if isinstance(files, dict) else files
@@ -628,7 +628,10 @@ class ReleaseNotesTest(unittest.TestCase):
                 raise pages[url]
             return io.BytesIO(pages[url])
 
-        content = {'content': linked} if linked else {}
+        documents = [{'url': url, 'content': text} for url, text in (sources or {}).items()]
+        if linked:
+            documents.append({'content': linked})
+        content = {'documents': documents}
         with (
             mock.patch.object(reviewer, 'urlopen', urlopen),
             mock.patch.object(reviewer, 'uv_output', lambda *args: json.dumps(content)),
@@ -670,6 +673,85 @@ class ReleaseNotesTest(unittest.TestCase):
             with self.subTest(heading=heading):
                 notes = reviewer.extract_notes(f'# {heading}\n\nfixed\n', 'alpha', [reviewer.Version('1.2')])
                 self.assertEqual(notes['1.2']['status'], 'missing')
+
+    def test_linked_changelog_cites_the_document_containing_the_exact_entry(self):
+        stale = '.. _changes_1-1:\n\n1.1\n---\n\n* Older entry.\n'
+        current = '.. _changes_1-2:\n\n1.2\n---\n\n    * Current entry.\n'
+        link = 'https://example.org/raw/changes.rst'
+        notes = self.notes(
+            '1.2',
+            sources={'https://example.org/latest/changes.html': stale, link: current},
+        )
+        self.assertEqual(notes['1.2'], {'status': 'found', 'text': '    * Current entry.', 'url': link})
+
+    def test_linked_document_boundaries(self):
+        pages = {
+            'https://example.org/current': '# 1.2\nFixed the issue.\n',
+            'https://example.org/older': 'Historical releases\n\n# 1.1\nOlder entry.\n',
+        }
+        notes = self.notes('1.1', '1.2', sources=pages)
+        self.assertEqual(notes['1.2']['text'], 'Fixed the issue.')
+        self.assertEqual(notes['1.2']['url'], 'https://example.org/current')
+        self.assertEqual(notes['1.1']['url'], 'https://example.org/older')
+
+    def test_raw_indentation_and_consecutive_rst_targets(self):
+        linked = '1.2\n---\n\n    * Fixed.  \n\n.. _older:\n\n.. _changes_1-1:\n\n\n1.1\n---\nOlder.'
+        entry = self.notes('1.2', linked=linked)['1.2']
+        self.assertEqual(entry, {'status': 'found', 'text': '    * Fixed.  '})
+
+    def test_coverage_7172_keeps_issue_link_and_excludes_next_release_anchor(self):
+        # Reduced from coveragepy/coveragepy at tag 7.17.2, CHANGES.rst.
+        reference = '.. _issue 2356: https://github.com/coveragepy/coveragepy/issues/2356'
+        body = f'- Fixed two regressions. See issue 2356.\n\n{reference}'
+        content = (
+            '.. _changes_7-17-2:\n\nVersion 7.17.2 — 2026-11-04\n---------------------------\n\n'
+            f'{body}\n\n\n'
+            '.. _changes_7-17-1:\n\nVersion 7.17.1 — 2026-11-03\n---------------------------\n\n- Older fix.\n'
+        )
+        notes = reviewer.extract_notes(content, 'coverage', [reviewer.Version('7.17.2')])
+        self.assertEqual(notes['7.17.2'], {'status': 'found', 'text': body})
+
+    def test_rst_link_ending_in_colon_is_not_an_anchor(self):
+        reference = '.. _example: https://example.org/path:'
+        entry = self.notes('1.2', linked=f'# 1.2\n\n{reference}\n\n.. _older:\n\n# 1.1\nOlder.')
+        self.assertEqual(entry['1.2']['text'], reference)
+
+    def test_identical_and_conflicting_documents(self):
+        pages = {'https://example.org/a': '# 1.2\nFixed.', 'https://example.org/b': '# 1.2\nFixed.'}
+        self.assertEqual(self.notes('1.2', sources=pages)['1.2']['url'], 'https://example.org/a')
+        pages['https://example.org/b'] = '# 1.2\nDifferent.'
+        self.assertEqual(self.notes('1.2', sources=pages)['1.2']['status'], 'suspect')
+        notes = self.notes('1.2', sources=pages, files={'alpha-1.2/NEWS': self.CHANGES})
+        self.assertEqual(notes['1.2']['file'], 'alpha-1.2/NEWS')
+
+    def test_unusable_source_urls(self):
+        for url in ('file:///changes', 'https://', 'https://[broken', 'https://user:password@example.org/'):
+            with self.subTest(url=url):
+                entry = self.notes('1.2', sources={url: '# 1.2\nFixed.'})['1.2']
+                self.assertEqual(entry, {'status': 'found', 'text': 'Fixed.'})
+
+    def test_document_callback_records_redirects_and_cleans_up(self):
+        spec = importlib.util.spec_from_file_location('documents', SCRIPT.with_name('changelog_documents.py'))
+        documents = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(documents)
+        session = mock.Mock(hooks={'response': []})
+
+        def get_content(session, urls):
+            (url,) = urls
+            response = mock.Mock(status_code=200, url=url + '/final', headers={})
+            for callback in session.hooks['response']:
+                callback(response)
+            return url
+
+        urls = ['https://example.org/a', 'https://example.org/b']
+        self.assertEqual(
+            documents.fetch_documents(session, urls, get_content),
+            [{'url': url + '/final', 'content': url} for url in urls],
+        )
+        self.assertEqual(session.hooks['response'], [])
+        with self.assertRaises(OSError):
+            documents.fetch_documents(session, urls, mock.Mock(side_effect=OSError()))
+        self.assertEqual(session.hooks['response'], [])
 
     def test_source_archive_supplies_notes(self):
         for suffix in ('.tar.gz', '.zip'):
