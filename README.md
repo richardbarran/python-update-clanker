@@ -33,6 +33,10 @@ If the skill cannot find release notes, the report explains why.
 Reviewing a package can run its build backend. See
 [security guidance for package reviews](docs/review-package-update.md#security).
 
+**uv projects only:** [Check pre-approved companion upgrades](docs/check-companion-changes.md)
+against a reviewed proposal and a scratch lockfile. The caller manages consent
+and applies the changes. This feature does not support pip-tools.
+
 #### Optional release cooldown
 
 To defer reviews of recent PyPI releases, add this setting to the target

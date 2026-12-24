@@ -59,6 +59,10 @@ without a token. If notes are still missing, it looks for a changelog in the
 target version's source archive on PyPI. It reads the archive without
 extracting files or running code. The report explains any remaining gaps.
 
+For uv projects only, a caller can [check pre-approved companion upgrades](check-companion-changes.md)
+after the review. The review verdict and JSON schema stay the same. Pip-tools
+projects require manual companion approval.
+
 ## Security
 
 `no_blockers` means the release passed the compatibility review. The review

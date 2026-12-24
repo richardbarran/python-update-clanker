@@ -122,6 +122,12 @@ Read helper JSON even on a nonzero exit. Apply these rules in order:
    with no blockers or companion changes. Describe this as a compatibility
    verdict. Never present it as evidence that a package is free of malware.
 
+Keep the verdict and complete companion diff independent of any project
+pre-approval rule. For uv projects only, a caller can run
+`bin/check_companion_changes.py` after the review. Never treat a matching
+rule as consent or skip an impact finding. If release notes describe a risk
+to a bundled binary, assess that risk even when the binary moves in lockstep.
+
 ## Write the assessment
 
 Give a concise one-sentence reason. Write a self-contained Markdown report

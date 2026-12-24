@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "uv companion eligibility 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "eligible", "package", "changes", "reason"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "eligible": {"type": "boolean"},
+    "package": {"type": "string"},
+    "reason": {"type": "string", "minLength": 1},
+    "changes": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["package", "from", "to"],
+        "properties": {
+          "package": {"type": "string", "minLength": 1},
+          "from": {"type": "string", "minLength": 1},
+          "to": {"type": "string", "minLength": 1}
+        }
+      }
+    }
+  },
+  "if": {"properties": {"eligible": {"const": true}}},
+  "then": {"properties": {"changes": {"minItems": 2}}},
+  "else": {"properties": {"changes": {"maxItems": 0}}}
+}
