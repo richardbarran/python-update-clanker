@@ -1,23 +1,25 @@
 import json
+import os
 import subprocess
 import sys
-import tempfile
-import unittest
 from pathlib import Path
+
+import pytest
 
 RECORDER = Path(__file__).resolve().parents[1] / 'plugins/python-update-clanker/bin/scan_deprecations.py'
 
 
-class ScanDeprecationsTest(unittest.TestCase):
-    def setUp(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        self.root = Path(directory.name)
+class TestScanDeprecations:
+    @pytest.fixture(autouse=True)
+    def prepare(self, tmp_path):
+        self.root = tmp_path
 
     def cli(self, mode, *args):
         return subprocess.run(
             [sys.executable, str(RECORDER), mode, '--output-dir', '.scan', *args],
             cwd=self.root,
+            # Keep the outer pytest test ID out of the nested unittest run.
+            env={key: value for key, value in os.environ.items() if key != 'PYTEST_CURRENT_TEST'},
             capture_output=True,
             text=True,
         )
@@ -43,26 +45,24 @@ class ScanDeprecationsTest(unittest.TestCase):
             encoding='utf-8',
         )
         result = self.cli('record', '--', '-m', 'unittest', 'discover')
-        self.assertEqual(result.returncode, 0, result.stderr)
+        assert result.returncode == 0, result.stderr
         raw = (self.root / '.scan/warnings.jsonl').read_text(encoding='utf-8')
         occurrences = [json.loads(line) for line in raw.splitlines()]
-        self.assertEqual(len(occurrences), 3)
-        self.assertEqual(occurrences[0]['site'], ['test_sample.py', 5])
-        self.assertEqual(occurrences[0]['test'], 'test_sample.Sample.test_old_call')
-        self.assertGreater(len(occurrences[0]['stack']), 1)
+        assert len(occurrences) == 3
+        assert occurrences[0]['site'] == ['test_sample.py', 5]
+        assert occurrences[0]['test'] == 'test_sample.Sample.test_old_call'
+        assert len(occurrences[0]['stack']) > 1
 
         result = self.render()
-        self.assertEqual(result.returncode, 0, result.stderr)
+        assert result.returncode == 0, result.stderr
         report = (self.root / 'report.md').read_text(encoding='utf-8')
-        self.assertTrue(
-            report.startswith(
-                '# Deprecation report\n\n'
-                'Report generated with [python-update-clanker]'
-                '(https://github.com/richardbarran/python-update-clanker)\n'
-            )
+        assert report.startswith(
+            '# Deprecation report\n\n'
+            'Report generated with [python-update-clanker]'
+            '(https://github.com/richardbarran/python-update-clanker)\n'
         )
-        self.assertIn('Occurrences: 3', report)
-        self.assertEqual(report.count('test_sample.py:5'), 1)
+        assert 'Occurrences: 3' in report
+        assert report.count('test_sample.py:5') == 1
 
     def test_failed_run_keeps_raw_records_and_blocks_report(self):
         (self.root / 'test_sample.py').write_text(
@@ -74,8 +74,8 @@ class ScanDeprecationsTest(unittest.TestCase):
             encoding='utf-8',
         )
         result = self.cli('record', '--', '-m', 'unittest', 'discover')
-        self.assertNotEqual(result.returncode, 0)
+        assert result.returncode != 0
         raw = (self.root / '.scan/warnings.jsonl').read_text(encoding='utf-8')
-        self.assertIn('PendingDeprecationWarning', raw)
-        self.assertNotEqual(self.render().returncode, 0)
-        self.assertFalse((self.root / 'report.md').exists())
+        assert 'PendingDeprecationWarning' in raw
+        assert self.render().returncode != 0
+        assert not (self.root / 'report.md').exists()

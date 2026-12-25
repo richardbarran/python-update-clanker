@@ -4,9 +4,9 @@ import json
 import os
 import subprocess
 import sys
-import unittest
 from pathlib import Path
-from tempfile import TemporaryDirectory
+
+import pytest
 
 BIN = Path(__file__).resolve().parents[1] / 'plugins/python-update-clanker/bin'
 TOOL = """import os
@@ -55,11 +55,10 @@ else:
 """
 
 
-class UpgradeCLI(unittest.TestCase):
-    def setUp(self):
-        temporary = TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.base = Path(temporary.name)
+class TestUpgradeCLI:
+    @pytest.fixture(autouse=True)
+    def prepare(self, tmp_path):
+        self.base = tmp_path
         self.repo = self.base / 'repo'
         self.repo.mkdir()
         self.git('init', '-q')
@@ -98,94 +97,94 @@ class UpgradeCLI(unittest.TestCase):
 
     def test_sequence_stops_at_first_change_and_resumes(self):
         result = self.run_cli('4.2', '--each-fixer', '--include', ':(top)application')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('alpha: no changes', result.stdout)
-        self.assertIn('beta: files changed', result.stdout)
-        self.assertNotIn('gamma:', result.stdout)
-        self.assertIn('--start-after beta --tool-version 1.2.3', result.stdout)
-        self.assertEqual(self.log.read_text().splitlines(), ['django-upgrade'])
-        self.assertEqual((self.repo / 'application/with space.py').read_text(), 'new = 1\n')
-        self.assertEqual((self.repo / 'application/later.py').read_text(), 'later = 1\n')
-        self.assertEqual((self.repo / 'application/migrations/0001.py').read_text(), 'old = 1\n')
-        self.assertEqual((self.repo / 'outside.py').read_text(), 'old = 1\n')
+        assert result.returncode == 0, result.stderr
+        assert 'alpha: no changes' in result.stdout
+        assert 'beta: files changed' in result.stdout
+        assert 'gamma:' not in result.stdout
+        assert '--start-after beta --tool-version 1.2.3' in result.stdout
+        assert self.log.read_text().splitlines() == ['django-upgrade']
+        assert (self.repo / 'application/with space.py').read_text() == 'new = 1\n'
+        assert (self.repo / 'application/later.py').read_text() == 'later = 1\n'
+        assert (self.repo / 'application/migrations/0001.py').read_text() == 'old = 1\n'
+        assert (self.repo / 'outside.py').read_text() == 'old = 1\n'
 
         blocked = self.run_cli('4.2', '--each-fixer')
-        self.assertNotEqual(blocked.returncode, 0)
-        self.assertEqual(len(self.log.read_text().splitlines()), 1)
+        assert blocked.returncode != 0
+        assert len(self.log.read_text().splitlines()) == 1
         self.commit()
         resumed = self.run_cli(
             '4.2', '--each-fixer', '--start-after', 'beta', '--tool-version', '1.2.3', '--include', ':(top)application'
         )
-        self.assertEqual(resumed.returncode, 0, resumed.stderr)
-        self.assertNotIn('alpha:', resumed.stdout)
-        self.assertIn('gamma: files changed', resumed.stdout)
+        assert resumed.returncode == 0, resumed.stderr
+        assert 'alpha:' not in resumed.stdout
+        assert 'gamma: files changed' in resumed.stdout
         self.commit()
         wrapped = self.run_cli(
             '4.2', '--each-fixer', '--start-after', 'gamma', '--tool-version', '1.2.3', '--include', ':(top)application'
         )
-        self.assertEqual(wrapped.returncode, 0, wrapped.stderr)
-        self.assertIn('alpha: files changed', wrapped.stdout)
-        self.assertEqual((self.repo / 'application/later.py').read_text(), 'final = 1\n')
-        self.assertEqual(
-            self.log.read_text().splitlines(), ['django-upgrade', 'django-upgrade==1.2.3', 'django-upgrade==1.2.3']
+        assert wrapped.returncode == 0, wrapped.stderr
+        assert 'alpha: files changed' in wrapped.stdout
+        assert (self.repo / 'application/later.py').read_text() == 'final = 1\n'
+        assert (self.log.read_text().splitlines()) == (
+            ['django-upgrade', 'django-upgrade==1.2.3', 'django-upgrade==1.2.3']
         )
 
     def test_list_fixers_works_outside_a_checkout(self):
         (self.repo / 'outside.py').write_text('edited = 1\n')
         result = self.run_cli('--list-fixers', cwd=self.base)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines(), ['alpha', 'beta', 'gamma'])
-        self.assertEqual((self.repo / 'outside.py').read_text(), 'edited = 1\n')
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.splitlines() == ['alpha', 'beta', 'gamma']
+        assert (self.repo / 'outside.py').read_text() == 'edited = 1\n'
         inside = self.run_cli('--list-fixers')
-        self.assertEqual(inside.returncode, 0, inside.stderr)
-        self.assertEqual(inside.stdout, result.stdout)
+        assert inside.returncode == 0, inside.stderr
+        assert inside.stdout == result.stdout
 
     def test_only_and_noop_sequence(self):
         result = self.run_cli('4.2', '--only', 'alpha')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertFalse(self.git('status', '--porcelain'))
+        assert result.returncode == 0, result.stderr
+        assert not self.git('status', '--porcelain')
         for name in ('application/with space.py', 'application/later.py'):
             (self.repo / name).write_text('unchanged = 1\n')
         self.commit()
         result = self.run_cli('4.2', '--each-fixer', '--include', ':(top)application')
-        self.assertEqual(result.returncode, 0, result.stderr)
+        assert result.returncode == 0, result.stderr
         for fixer in ('alpha', 'beta', 'gamma'):
-            self.assertIn(f'{fixer}: no changes', result.stdout)
-        self.assertIn('A full pass completed', result.stdout)
-        self.assertFalse(self.git('status', '--porcelain'))
+            assert f'{fixer}: no changes' in result.stdout
+        assert 'A full pass completed' in result.stdout
+        assert not self.git('status', '--porcelain')
         result = self.run_cli(
             '4.2', '--each-fixer', '--include', ':(top)application', '--start-after', 'gamma', '--tool-version', '1.2.3'
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('A full pass completed', result.stdout)
+        assert result.returncode == 0, result.stderr
+        assert 'A full pass completed' in result.stdout
 
-    def test_rejects_selected_files_git_can_hide(self):
+    def test_rejects_selected_files_git_can_hide(self, subtests):
         path = 'application/with space.py'
         for flag in ('assume-unchanged', 'skip-worktree'):
-            with self.subTest(flag=flag):
+            with subtests.test(flag=flag):
                 self.git('update-index', f'--{flag}', '--', path)
                 result = self.run_cli('4.2', '--each-fixer')
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn('Git may hide changes', result.stderr)
-                self.assertFalse(self.log.exists())
-                self.assertEqual((self.repo / path).read_text(), 'old = 1\n')
+                assert result.returncode != 0
+                assert 'Git may hide changes' in result.stderr
+                assert not self.log.exists()
+                assert (self.repo / path).read_text() == 'old = 1\n'
                 self.git('update-index', f'--no-{flag}', '--', path)
 
     def test_failure_stops_sequence(self):
         self.env['FAIL_FIXER'] = 'beta'
         result = self.run_cli('4.2', '--each-fixer')
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn('status 7', result.stderr)
-        self.assertNotIn('gamma:', result.stdout)
-        self.assertFalse(self.git('status', '--porcelain'))
+        assert result.returncode != 0
+        assert 'status 7' in result.stderr
+        assert 'gamma:' not in result.stdout
+        assert not self.git('status', '--porcelain')
 
     def test_preview_from_subdirectory_uses_explicit_scope_without_installing(self):
         result = self.run_cli('4.2', '--list-files', '--include', ':(top)application', cwd=self.repo / 'application')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(set(json.loads(result.stdout)), {'application/later.py', 'application/with space.py'})
-        self.assertFalse(self.log.exists())
+        assert result.returncode == 0, result.stderr
+        assert set(json.loads(result.stdout)) == {'application/later.py', 'application/with space.py'}
+        assert not self.log.exists()
 
-    def test_unknown_fixers_and_invalid_modes_do_not_modify_files(self):
+    def test_unknown_fixers_and_invalid_modes_do_not_modify_files(self, subtests):
         for args in [
             ('4.2', '--only', 'unknown'),
             ('4.2', '--only', ''),
@@ -199,21 +198,17 @@ class UpgradeCLI(unittest.TestCase):
             ('--list-fixers', '--list-files'),
             ('4.2', '--each-fixer', '--tool-option=--check'),
         ]:
-            with self.subTest(args=args):
+            with subtests.test(args=args):
                 result = self.run_cli(*args)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertFalse(self.git('status', '--porcelain'))
+                assert result.returncode != 0
+                assert not self.git('status', '--porcelain')
 
     def test_default_run_and_pyupgrade_still_work(self):
         result = self.run_cli('4.2')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual((self.repo / 'outside.py').read_text(), 'new = 1\n')
+        assert result.returncode == 0, result.stderr
+        assert (self.repo / 'outside.py').read_text() == 'new = 1\n'
         self.commit()
         result = self.run_cli('3.10', tool='pyupgrade.py')
-        self.assertEqual(result.returncode, 0, result.stderr)
+        assert result.returncode == 0, result.stderr
         result = self.run_cli('3.10', '--each-fixer', tool='pyupgrade.py')
-        self.assertNotEqual(result.returncode, 0)
-
-
-if __name__ == '__main__':
-    unittest.main()
+        assert result.returncode != 0

@@ -49,12 +49,12 @@ need uv and the helper's dependencies, which uv downloads on the first run.
 The tests themselves use no network access or installed upgrade tools.
 
 ```sh
-uv run --no-project --with jsonschema --with markdown-it-py --with "packaging>=26.4" --with tomlkit \
-  python -m unittest discover -s tests -v
+uv run --no-project --with pytest==9.2.0 --with jsonschema --with markdown-it-py --with "packaging>=26.4" --with tomlkit \
+  python -m pytest -v
 ```
 
 CI runs the suite on Python 3.10 and 3.14. To reproduce either run locally,
 add `--python 3.10` or `--python 3.14` after `--no-project`.
 
-Without uv, `python3 -m unittest discover -s tests -v` skips the package review
-tests and runs the rest.
+Use pytest assertions and fixtures for new tests. Use parameterisation for
+independent cases and subtests for checks that share an expensive setup.
