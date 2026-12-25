@@ -12,6 +12,13 @@ To find available updates without an agent, [list direct dependency candidates](
 
 Use this when planning an upgrade or returning to a project after a while. The guide explains which skills apply to your project and can coordinate mechanical rewrites when you ask it to run them.
 
+### `update-dependencies` — Update a uv application
+
+Review direct upgrades one at a time, then approve a separate batch of transitive changes.
+Choose manual approval or opt in to automatic acceptance for this pass.
+The skill runs the project's tests before committing approved changes.
+See the [application update workflow](docs/update-dependencies.md).
+
 ### `review-package-update` — Review a dependency upgrade
 
 Dependency discovery and review require uv 0.13.8 or later and a current `uv.lock`.
