@@ -4,9 +4,12 @@
 # ///
 """Check a reviewed uv lockstep upgrade without authorising or applying it."""
 
+from __future__ import annotations
+
 import argparse
 import json
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 import tomlkit
@@ -18,13 +21,15 @@ from uv_pins import pinned_project
 SCHEMAS = Path(__file__).resolve().parents[1] / 'schemas'
 
 
-def distribution(value):
+def distribution(value: object) -> str:
+    """Validate and canonicalise a distribution name."""
     if not isinstance(value, str):
         raise ValueError('Expected a distribution name.')
     return canonicalize_name(value, validate=True)
 
 
-def allowed_companions(name):
+def allowed_companions(name: str) -> set[str]:
+    """Read and validate the directional companion rule for a package."""
     project = pinned_project()
     settings = project.get('tool', {}).get('python-update-clanker', {})
     if 'cooldown-hours' in settings:
@@ -48,7 +53,8 @@ def allowed_companions(name):
     return allowed[name]
 
 
-def unique_keys(items):
+def unique_keys(items: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject duplicate keys while decoding a review."""
     result = {}
     for key, value in items:
         if key in result:
@@ -57,7 +63,8 @@ def unique_keys(items):
     return result
 
 
-def reviewed_versions(path, name):
+def reviewed_versions(path: Path, name: str) -> tuple[dict[str, str], str, str]:
+    """Validate the review and return the packages and shared version transition."""
     review = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=unique_keys)
     schema = json.loads((SCHEMAS / 'review-package-update.json').read_text(encoding='utf-8'))
     if not Draft202012Validator(schema).is_valid(review):
@@ -73,7 +80,8 @@ def reviewed_versions(path, name):
     return versions, old, new
 
 
-def read_lock(data):
+def read_lock(data: bytes) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+    """Separate lock settings from the unique package entries."""
     lock = tomlkit.parse(data.decode('utf-8')).unwrap()
     packages = lock.pop('package', None)
     if type(lock.get('version')) is not int or lock['version'] != 1 or not isinstance(packages, list):
@@ -89,7 +97,8 @@ def read_lock(data):
     return lock, indexed
 
 
-def fixed_fields(package):
+def fixed_fields(package: dict[str, Any]) -> tuple[dict[str, Any], set[str | tuple[str, str, int | None]]]:
+    """Collect metadata and artifact origins that must survive an upgrade."""
     # Distribution filenames, hashes and sizes vary with the release. Preserve
     # registry identity and reject a switch to an unexpected artifact host.
     fields = package.copy()
@@ -103,7 +112,7 @@ def fixed_fields(package):
     files = files.copy()
     if 'sdist' in fields:
         files.append(fields.pop('sdist'))
-    origins = set()
+    origins: set[str | tuple[str, str, int | None]] = set()
     for artifact in files:
         if not isinstance(artifact, dict) or ('url' in artifact) == ('path' in artifact):
             raise ValueError('Expected a single artifact location.')
@@ -117,7 +126,7 @@ def fixed_fields(package):
     return fields, origins
 
 
-def expect_root_pin(packages, name, old, new):
+def expect_root_pin(packages: dict[str, dict[str, Any]], name: str, old: str, new: str) -> None:
     """Adjust the in-memory baseline for uv's copy of the reviewed direct pin."""
     for package in packages.values():
         if package['source'] not in ({'virtual': '.'}, {'editable': '.'}):
@@ -130,7 +139,8 @@ def expect_root_pin(packages, name, old, new):
                     entry['specifier'] = f'=={new}'
 
 
-def check(name, baseline, proposed, review):
+def check(name: str, baseline: Path, proposed: Path, review: Path) -> list[dict[str, str]]:
+    """Verify that the scratch lock contains exactly the reviewed changes."""
     versions, old, new = reviewed_versions(review, name)
     allowed = allowed_companions(name)
     if not (set(versions) - {name}) <= allowed:
@@ -159,7 +169,8 @@ def check(name, baseline, proposed, review):
     return changes
 
 
-def main():
+def main() -> int:
+    """Report companion eligibility without applying the upgrade."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('package')
     parser.add_argument('--baseline', type=Path, required=True)

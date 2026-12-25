@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Capture warnings inside a serial Python test process and render a report."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -10,9 +12,18 @@ import traceback
 import unittest
 import warnings
 from pathlib import Path
+from typing import TextIO, TypedDict
 
 
-def record(args):
+class WarningGroup(TypedDict):
+    count: int
+    sites: set[tuple[str, int]]
+    tests: set[str]
+    unresolved: int
+
+
+def record(args: argparse.Namespace) -> None:
+    """Run a test command and record each deprecation with its call stack."""
     command = args.command
     if not command or command == ['-m']:
         raise SystemExit('Supply a Python script or -m module after --.')
@@ -31,18 +42,25 @@ def record(args):
     original_run = unittest.TestCase.run
     original_showwarning = warnings.showwarning
 
-    def track_test(test, result=None):
+    def track_test(self: unittest.TestCase, result: unittest.TestResult | None = None) -> unittest.TestResult | None:
         nonlocal current_test
         previous = current_test
-        current_test = test.id()
+        current_test = self.id()
         try:
-            return original_run(test, result)
+            return original_run(self, result)
         finally:
             current_test = previous
 
     with (output / 'warnings.jsonl').open('x', encoding='utf-8', buffering=1) as stream:
 
-        def capture(message, category, filename, lineno, file=None, line=None):
+        def capture(
+            message: Warning | str,
+            category: type[Warning],
+            filename: str,
+            lineno: int,
+            file: TextIO | None = None,
+            line: str | None = None,
+        ) -> None:
             if not issubclass(category, (DeprecationWarning, PendingDeprecationWarning)):
                 original_showwarning(message, category, filename, lineno, file, line)
                 return
@@ -72,7 +90,7 @@ def record(args):
                 + '\n'
             )
 
-        unittest.TestCase.run = track_test
+        unittest.TestCase.run = track_test  # type: ignore[method-assign]
         with warnings.catch_warnings():
             warnings.showwarning = capture
             warnings.simplefilter('always', DeprecationWarning)
@@ -93,14 +111,15 @@ def record(args):
                     raise
             finally:
                 sys.warnoptions.pop()
-                unittest.TestCase.run = original_run
+                unittest.TestCase.run = original_run  # type: ignore[method-assign]
     (output / 'complete').touch()
 
 
-def report(args):
+def report(args: argparse.Namespace) -> None:
+    """Group captured warnings by category and message in a Markdown report."""
     if not (args.output_dir / 'complete').is_file():
         raise SystemExit('No completed scan. The full serial suite must pass before reporting.')
-    groups = {}
+    groups: dict[tuple[str, str], WarningGroup] = {}
     with (args.output_dir / 'warnings.jsonl').open(encoding='utf-8') as stream:
         for line in stream:
             occurrence = json.loads(line)
@@ -141,7 +160,8 @@ def report(args):
         stream.write('\n'.join(lines))
 
 
-def main():
+def main() -> None:
+    """Dispatch the recording or reporting command."""
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest='mode', required=True)
     capture = modes.add_parser('record')

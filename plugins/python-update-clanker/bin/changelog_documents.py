@@ -1,17 +1,22 @@
 """Retrieve linked documents in the review helper's isolated Python 3.10 process."""
 
+from __future__ import annotations
+
 import contextlib
 import json
 import sys
+from typing import Any, Callable
 
 
-def fetch_documents(session, urls, get_content):
+def fetch_documents(
+    session: Any, urls: list[str], get_content: Callable[..., str | None]
+) -> list[dict[str, str | None]]:
     """Ask changelogs for one document at a time, retaining the final response URL."""
     documents = []
     for url in urls:
         final_url = None
 
-        def record(response, **kwargs):
+        def record(response: Any, **kwargs: Any) -> None:
             nonlocal final_url
             if response.status_code == 200 and 'json' not in response.headers.get('Content-Type', '').lower():
                 final_url = response.url
@@ -26,16 +31,18 @@ def fetch_documents(session, urls, get_content):
     return documents
 
 
-def lookup(name):
-    from changelogs import changelogs
+def lookup(name: str) -> dict[str, Any]:
+    """Retrieve the linked changelog documents for a distribution."""
+    from changelogs import changelogs  # type: ignore[import-untyped]
 
-    def documents(session, urls):
+    def documents(session: Any, urls: list[str]) -> list[dict[str, str | None]]:
         return fetch_documents(session, urls, changelogs.get_content)
 
-    def raw_content(content, **kwargs):
+    def raw_content(content: list[dict[str, str | None]], **kwargs: Any) -> dict[str, list[dict[str, str | None]]]:
         return {'documents': content} if content else {}
 
-    return changelogs.get(name, functions={'get_content': documents, 'parse': raw_content})
+    result: dict[str, Any] = changelogs.get(name, functions={'get_content': documents, 'parse': raw_content})
+    return result
 
 
 if __name__ == '__main__':

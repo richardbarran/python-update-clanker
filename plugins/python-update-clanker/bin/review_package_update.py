@@ -4,6 +4,8 @@
 # ///
 """Review one published upgrade against a uv project or compiled requirements files."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -11,20 +13,14 @@ import re
 import shutil
 import subprocess
 import sys
-import tarfile
-import zlib
 from datetime import datetime, timezone
 from http.client import HTTPException, IncompleteRead
-from io import BytesIO
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from tempfile import TemporaryDirectory
-from urllib.error import HTTPError
-from urllib.parse import quote, urlsplit
+from typing import Iterable, Sequence, TypedDict, cast
 from urllib.request import Request, urlopen
-from zipfile import BadZipFile, ZipFile
 
 import tomlkit
-from markdown_it import MarkdownIt
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.specifiers import SpecifierSet
 from packaging.utils import (
@@ -35,7 +31,43 @@ from packaging.utils import (
     parse_wheel_filename,
 )
 from packaging.version import InvalidVersion, Version
+from release_notes import Note, release_notes
+from tomlkit.toml_document import TOMLDocument
+from uv_commands import run_uv, uv_output
 from uv_pins import direct_groups, pinned_project
+
+Uploads = dict[Version, list[str | None]]
+Pins = dict[str, Version | str]
+Change = TypedDict('Change', {'package': str, 'from': str | None, 'to': str | None})
+
+
+class Compatibility(TypedDict, total=False):
+    status: str
+    reason: str
+    relaxed_requirements: list[str]
+    companion_changes: list[Change]
+    requirements: dict[str, Compatibility]
+    divergent_versions: dict[str, dict[str, str]]
+
+
+class Release(TypedDict, total=False):
+    changelog: Note
+    compatibility: Compatibility | None
+
+
+class Review(TypedDict, total=False):
+    package: str
+    locked_version: str
+    locked_versions: dict[str, str | None]
+    python: str
+    platform: str
+    releases: dict[str, Release]
+    status: str
+    reason: str
+    skipped: dict[str, str]
+    target_version: str
+    compatibility: Compatibility
+
 
 ENVIRONMENT_PROBE = """
 import json
@@ -66,34 +98,17 @@ print(json.dumps({
 # pip-compile leaves these out of its output unless told otherwise.
 PIP_TOOLS_OMITS = {'distribute', 'pip', 'setuptools'}
 
-CHANGELOG_FILE = re.compile(
-    r'(?:changes|change[-_]?log|history|news|release[-_]?notes)(?:[-_.][\w.-]+)?', re.IGNORECASE
-)
-CHANGELOG_SUFFIXES = {'', '.markdown', '.md', '.rst', '.txt'}
-MAX_SDIST_BYTES = 100 * 1024 * 1024
-MAX_CHANGELOG_BYTES = 5 * 1024 * 1024
-MAX_TOTAL_CHANGELOG_BYTES = 10 * 1024 * 1024
 
-
-def run_uv(*args, env=None):
-    return subprocess.run(['uv', *args], capture_output=True, text=True, timeout=180, env=env)
-
-
-def uv_output(*args, env=None):
-    result = run_uv(*args, env=env)
-    if result.returncode:
-        raise ValueError(result.stderr.strip())
-    return result.stdout.strip()
-
-
-def parsed_line(line):
+def parsed_line(line: str) -> Requirement | None:
+    """Parse a requirement or skip non-requirement export lines."""
     try:
         return Requirement(line)
     except InvalidRequirement:
         return None  # uv also emits editable paths and index directives.
 
 
-def published_releases(name):
+def published_releases(name: str) -> Uploads:
+    """Group non-yanked PyPI files by release and upload time."""
     request = Request(
         f'https://pypi.org/simple/{name}/',
         headers={'Accept': 'application/vnd.pypi.simple.v1+json'},
@@ -108,7 +123,7 @@ def published_releases(name):
             if attempt == attempts - 1:
                 raise
 
-    versions = {}
+    versions: Uploads = {}
     for file in files:
         if file['yanked'] is not False:  # Even an empty reason string marks a yanked file.
             continue
@@ -129,13 +144,15 @@ def published_releases(name):
     return versions
 
 
-def stable_upgrades(published, installed):
+def stable_upgrades(published: Iterable[Version], installed: Version) -> list[Version]:
+    """Select newer stable public versions in ascending order."""
     return sorted(
         version for version in published if version > installed and not (version.is_prerelease or version.local)
     )
 
 
-def cooldown_hours():
+def cooldown_hours() -> int | None:
+    """Read and validate the optional project cooldown in hours."""
     path = Path('pyproject.toml')
     if not path.is_file():
         return None
@@ -157,17 +174,19 @@ def cooldown_hours():
 class Cooldown:
     """Compare every proposed version against the same instant for this review."""
 
-    def __init__(self, hours):
-        self.hours = hours
+    def __init__(self, hours: int | None) -> None:
+        self.hours = hours or 0
         self.now = datetime.now(timezone.utc)
-        self.releases = {}
+        self.releases: dict[str, Uploads] = {}
 
-    def published(self, name):
+    def published(self, name: str) -> Uploads:
+        """Cache PyPI metadata for the duration of a review."""
         if name not in self.releases:
             self.releases[name] = published_releases(name)
         return self.releases[name]
 
-    def first_upload(self, name, version):
+    def first_upload(self, name: str, version: Version) -> tuple[datetime, bool]:
+        """Return the earliest known upload and whether every file had a timestamp."""
         times = self.published(name).get(version, [])
         uploads = []
         for value in times:
@@ -182,7 +201,8 @@ class Cooldown:
             raise ValueError(f'Cannot verify the PyPI upload time for {name} {version}.')
         return min(uploads), len(uploads) == len(times)
 
-    def reason(self, name, version):
+    def reason(self, name: str, version: Version) -> str | None:
+        """Explain why a release is still within the cooldown."""
         # One sufficiently old upload proves eligibility even if another lacks a time.
         first, complete = self.first_upload(name, version)
         if (self.now - first).total_seconds() >= self.hours * 3600:
@@ -191,7 +211,8 @@ class Cooldown:
             raise ValueError(f'Incomplete PyPI upload times for {name} {version}.')
         return f'{name} {version} is within the {self.hours}-hour cooldown.'
 
-    def companion_reason(self, compatibility):
+    def companion_reason(self, compatibility: Compatibility) -> str | None:
+        """Return the first cooldown blocking a companion upgrade."""
         results = compatibility.get('requirements', {'project': compatibility})
         for result in results.values():
             for change in result.get('companion_changes', []):
@@ -204,7 +225,8 @@ class Cooldown:
         return None
 
 
-def target_version(value):
+def target_version(value: str) -> Version | str:
+    """Parse a selection mode or explicit release version."""
     if value in ('bump', 'next-compatible'):
         return value
     try:
@@ -213,314 +235,8 @@ def target_version(value):
         raise argparse.ArgumentTypeError("expected 'bump', 'next-compatible', or a PEP 440 version") from error
 
 
-def extract_notes(content, name, versions):
-    # Markdown tokens exclude version-like body text, block quotes, and code fences.
-    tokens = MarkdownIt().parse(content)
-    headings = [
-        (
-            token.tag,
-            *token.map,
-            ''.join(child.content for child in tokens[index + 1].children if child.type in {'text', 'code_inline'}),
-        )
-        for index, token in enumerate(tokens)
-        if token.type == 'heading_open' and token.level == 0
-    ]
-    lines = content.splitlines(keepends=True)
-    targets = {version: str(version) for version in versions}
-    notes = {key: {'status': 'missing'} for key in targets.values()}
-    prefix = r'[-_. ]+'.join(re.escape(part) for part in name.split('-'))
-    title = re.compile(
-        r'(?:(?:changes|changelog)\s+(?:(?:in|for)\s+)?)?'
-        rf'(?:{prefix}\s+)?(?:(?:version|release)\s+)?'
-        r'(?P<version>\S+?)(?:\s*[-–—:]?\s*\(?'
-        r'(?:\d{4}-\d{2}-\d{2}|\d{4}/\d{1,2}/\d{1,2}|\d{1,2}/\d{1,2}/\d{4})\)?)?',
-        re.IGNORECASE,
-    )
-    releases = {}
-    for index, (_, _, _, heading) in enumerate(headings):
-        match = title.fullmatch(heading.strip())
-        if match is None:
-            continue
-        try:
-            releases[index] = Version(match['version'])
-        except InvalidVersion:
-            continue
-    for index, version in releases.items():
-        if version not in targets:
-            continue
-        level, _, start, _ = headings[index]
-        key = targets[version]
-        if notes[key]['status'] != 'missing':
-            notes[key] = {'status': 'suspect', 'reason': 'Multiple matching release headings.'}
-            continue
-        end = next(
-            (
-                line
-                for following, (next_level, line, _, _) in enumerate(headings[index + 1 :], start=index + 1)
-                if next_level <= level or following in releases
-            ),
-            len(lines),
-        )
-        # Drop only standalone reStructuredText anchors for the next heading.
-        # Keep the current release's named links, including URLs ending in a colon.
-        if end < len(lines):
-            while end > start and (
-                not lines[end - 1].strip() or re.fullmatch(r'\.\. _(?:[^:\n]|:(?!\s))+:\s*', lines[end - 1])
-            ):
-                end -= 1
-        notes[key] = {'status': 'found', 'text': ''.join(lines[start:end]).strip('\r\n')}
-    return notes
-
-
-def github_repository(name):
-    with urlopen(f'https://pypi.org/pypi/{name}/json', timeout=20) as response:
-        info = json.load(response)['info']
-    links = info.get('project_urls') or {}
-    source_labels = {'source', 'source code', 'repository', 'code', 'github'}
-    preferred = [url for label, url in links.items() if label.lower() in source_labels]
-    for candidates in (preferred, [info.get('home_page'), *links.values()]):
-        repositories = set()
-        for url in filter(None, candidates):
-            parsed = urlsplit(url)
-            path = parsed.path.strip('/').removesuffix('.git')
-            if parsed.hostname == 'github.com' and re.fullmatch(r'[\w.-]+/[\w.-]+', path):
-                repositories.add(path.lower())
-        if repositories:
-            return next(iter(repositories)) if len(repositories) == 1 else None
-    return None
-
-
-def github_rate_limit_reason(error):
-    headers = {key.lower(): value for key, value in (error.headers or {}).items()}
-    exhausted = headers.get('x-ratelimit-remaining') == '0'
-    delay = headers.get('retry-after', '')
-    if error.code == 403 and not exhausted and not delay.isdecimal():
-        try:
-            body = json.loads(error.read(8192))
-        except (ValueError, OSError, HTTPException):
-            return None
-        message = body.get('message') if isinstance(body, dict) else None
-        if not isinstance(message, str) or 'rate limit' not in message.lower():
-            return None
-
-    reason = 'GitHub API rate limit exceeded.'
-    if delay.isdecimal():
-        return f'{reason} Retry after {delay} seconds.'
-    if exhausted and 'x-ratelimit-reset' in headers:
-        try:
-            reset = datetime.fromtimestamp(int(headers['x-ratelimit-reset']), timezone.utc)
-        except (ValueError, OverflowError, OSError):
-            return reason
-        return f'{reason} Retry at {reset:%Y-%m-%d %H:%M:%S} UTC.'
-    return reason
-
-
-def github_release_notes(repository, version):
-    for tag in (f'v{version}', version):
-        request = Request(
-            f'https://api.github.com/repos/{repository}/releases/tags/{quote(tag, safe="")}',
-            headers={'Accept': 'application/vnd.github+json'},
-        )
-        try:
-            with urlopen(request, timeout=20) as response:
-                release = json.load(response)
-        except HTTPError as error:
-            if error.code == 404:
-                continue
-            if error.code in (403, 429):
-                reason = github_rate_limit_reason(error)
-                if reason:
-                    raise ValueError(reason) from error
-            raise
-        return {
-            'status': 'found',
-            'text': release.get('body') or '',
-            'url': release['html_url'],
-        }
-    return {'status': 'missing', 'reason': 'GitHub has no release for either version tag.'}
-
-
-def sdist_changelogs(archive, filename):
-    """Read changelogs at the root or in a docs directory, without extracting the archive."""
-
-    def is_changelog(path):
-        path = PurePosixPath(path)
-        directories = path.parts[1:-1]  # The first part is the NAME-VERSION directory.
-        return (
-            CHANGELOG_FILE.fullmatch(path.name) is not None
-            and path.suffix.lower() in CHANGELOG_SUFFIXES
-            and (not directories or directories in {('doc',), ('docs',)})
-        )
-
-    contents = {}
-    remaining = MAX_TOTAL_CHANGELOG_BYTES
-
-    def read_changelog(path, size, stream):
-        nonlocal remaining
-        limit = min(MAX_CHANGELOG_BYTES, remaining)
-        scope = 'combined' if remaining < MAX_CHANGELOG_BYTES else 'individual'
-        if size > limit:
-            raise ValueError(f'{path} exceeds the {scope} changelog size limit.')
-        data = stream.read(limit + 1)
-        if len(data) > limit:
-            raise ValueError(f'{path} exceeds the {scope} changelog size limit.')
-        remaining -= len(data)
-        contents[path] = data.decode('utf-8', errors='replace')
-
-    if filename.endswith('.zip'):
-        with ZipFile(BytesIO(archive)) as source:
-            for member in source.infolist():
-                if not member.is_dir() and is_changelog(member.filename):
-                    with source.open(member) as stream:
-                        read_changelog(member.filename, member.file_size, stream)
-    else:
-        with tarfile.open(fileobj=BytesIO(archive)) as source:
-            for member in source:
-                if member.isfile() and is_changelog(member.name):
-                    with source.extractfile(member) as stream:
-                        read_changelog(member.name, member.size, stream)
-    return {path: contents[path] for path in sorted(contents, key=lambda path: (path.count('/'), path))}
-
-
-def sdist_release_notes(name, target, versions):
-    """Look for every version in the changelogs that the target's source archive ships."""
-
-    def missing(reason):
-        return {str(version): {'status': 'missing', 'reason': reason} for version in versions}
-
-    with urlopen(f'https://pypi.org/pypi/{name}/{target}/json', timeout=20) as response:
-        files = json.load(response)['urls']
-    sdist = next((file for file in files if file['packagetype'] == 'sdist'), None)
-    if sdist is None:
-        return missing(f'PyPI has no source archive for {target}.')
-    if sdist['size'] > MAX_SDIST_BYTES:
-        return missing(f'The {target} source archive is too large to search.')
-    with urlopen(sdist['url'], timeout=60) as response:
-        archive = response.read(MAX_SDIST_BYTES + 1)
-    if len(archive) > MAX_SDIST_BYTES:
-        return missing(f'The {target} source archive is too large to search.')
-    changelogs = sdist_changelogs(archive, sdist['filename'])
-    if not changelogs:
-        return missing(f'The {target} source archive has no changelog file.')
-
-    notes = missing(f'No heading matches this version in {", ".join(changelogs)} from the source archive.')
-    for path, content in changelogs.items():
-        for version, entry in extract_notes(content, name, versions).items():
-            if entry['status'] != 'missing':
-                entry |= {'file': path, 'url': f'https://pypi.org/project/{name}/{target}/#files'}
-                notes[version] = better_notes(notes[version], entry)
-    return notes
-
-
-def better_notes(current, new):
-    """Prefer the more useful entry, and keep both reasons when neither source had notes."""
-    ranks = ['missing', 'lookup_failed', 'suspect', 'found']
-    best = max(current, new, key=lambda entry: ranks.index(entry['status']))
-    if best['status'] in {'missing', 'lookup_failed'}:
-        return best | {'reason': f'{current["reason"]} {new["reason"]}'}
-    return best
-
-
-def linked_notes(documents, name, versions):
-    reason = (
-        'No heading matches this version in the linked changelog.'
-        if documents
-        else "No changelog was found through the project's links."
-    )
-    notes = {str(version): {'status': 'missing', 'reason': reason} for version in versions}
-    for document in documents:
-        url = document.get('url')
-        try:
-            parsed = urlsplit(url or '')
-            valid_url = parsed.scheme in {'http', 'https'} and parsed.hostname and not parsed.username
-        except ValueError:
-            valid_url = False
-        for version, entry in extract_notes(document['content'], name, versions).items():
-            current = notes[version]
-            if entry['status'] == 'missing' or current['status'] == 'suspect':
-                continue
-            if entry['status'] == 'found' and valid_url:
-                entry['url'] = url
-            if current['status'] == entry['status'] == 'found':
-                if current['text'] != entry['text']:
-                    notes[version] = {'status': 'suspect', 'reason': 'Conflicting linked changelog entries.'}
-                    continue
-                if 'url' in current:
-                    continue
-            notes[version] = entry
-    return notes
-
-
-def release_notes(name, versions):
-    # If we hit GitHub rate limits, consider setting CHANGELOGS_GITHUB_API_TOKEN
-    # for the changelogs library. Our direct GitHub fallback remains unauthenticated.
-    # changelogs uses imp, which was removed in Python 3.12.
-    try:
-        result = json.loads(
-            uv_output(
-                'run',
-                '--isolated',
-                '--no-project',
-                '--python',
-                '3.10',
-                '--with',
-                'changelogs==0.15.0',
-                'python',
-                str(Path(__file__).with_name('changelog_documents.py')),
-                name,
-            )
-        )
-    except (ValueError, OSError, subprocess.SubprocessError) as error:
-        notes = {str(version): {'status': 'lookup_failed', 'reason': str(error)} for version in versions}
-    else:
-        notes = linked_notes(result.get('documents', []), name, versions)
-
-    def pending():
-        return [version for version in versions if notes[str(version)]['status'] != 'found']
-
-    def merge(entries):
-        for version, entry in entries.items():
-            notes[version] = better_notes(notes[version], entry)
-
-    def merge_failure(source, error):
-        merge({str(version): {'status': 'lookup_failed', 'reason': f'{source}: {error}'} for version in pending()})
-
-    if pending():
-        try:
-            repository = github_repository(name)
-            for version in pending():
-                merge(
-                    {
-                        str(version): (
-                            github_release_notes(repository, str(version))
-                            if repository
-                            else {
-                                'status': 'missing',
-                                'reason': 'PyPI metadata does not link to a single GitHub repository.',
-                            }
-                        )
-                    }
-                )
-        except (ValueError, OSError, HTTPException, KeyError) as error:
-            merge_failure('GitHub fallback', error)
-    if pending():
-        try:
-            merge(sdist_release_notes(name, max(versions), pending()))
-        except (
-            ValueError,
-            OSError,
-            HTTPException,
-            KeyError,
-            tarfile.TarError,
-            BadZipFile,
-            EOFError,
-            zlib.error,
-        ) as error:
-            merge_failure('Source archive fallback', error)
-    return notes
-
-
-def probe_environment(python):
+def probe_environment(python: str) -> dict[str, str]:
+    """Read marker values from the target interpreter."""
     result = subprocess.run(
         [python, '-c', ENVIRONMENT_PROBE],
         check=True,
@@ -528,16 +244,18 @@ def probe_environment(python):
         text=True,
         timeout=20,
     )
-    return json.loads(result.stdout)
+    return cast(dict[str, str], json.loads(result.stdout))
 
 
-def failed_resolution(resolved, relaxed):
+def failed_resolution(resolved: subprocess.CompletedProcess[str], relaxed: list[str]) -> Compatibility:
+    """Separate dependency conflicts from technical failures."""
     reason = resolved.stderr.strip()
     status = 'cannot_install' if 'No solution found' in reason else 'unverified'
     return {'status': status, 'reason': reason, 'relaxed_requirements': relaxed}
 
 
-def successful_resolution(changes, relaxed):
+def successful_resolution(changes: list[Change], relaxed: list[str]) -> Compatibility:
+    """Record the companion changes needed for a successful resolution."""
     return {
         'status': 'compatible_with_companion_changes' if changes else 'compatible',
         'companion_changes': changes,
@@ -545,7 +263,8 @@ def successful_resolution(changes, relaxed):
     }
 
 
-def relax_target(project, name, version):
+def relax_target(project: TOMLDocument, name: str, version: Version) -> list[str]:
+    """Relax only the requested direct pin in scratch metadata."""
     declarations = [entries for _, entries in direct_groups(project)]
     relaxed = set()
     for requirements in declarations:
@@ -564,7 +283,8 @@ def relax_target(project, name, version):
     return sorted(relaxed)
 
 
-def check_candidate(name, version, python):
+def check_candidate(name: str, version: Version, python: str) -> Compatibility:
+    """Dry-run a uv upgrade and collect companion changes."""
     args = (
         'lock',
         '--dry-run',
@@ -595,7 +315,7 @@ def check_candidate(name, version, python):
     if resolved.returncode:
         return failed_resolution(resolved, relaxed)
 
-    changes = []
+    changes: list[Change] = []
     for line in resolved.stderr.splitlines():
         match = re.fullmatch(r'(Update|Add|Remove) (\S+) (v.+)', line)
         if match is None:
@@ -614,7 +334,7 @@ def check_candidate(name, version, python):
     return successful_resolution(changes, relaxed)
 
 
-def locked_project(name):
+def locked_project(name: str) -> tuple[Version, str, dict[str, str]]:
     """Return the version in uv.lock with the interpreter and environment it applies to."""
     if not Path('uv.lock').is_file():
         raise ValueError('uv.lock is missing. Create a current lockfile before reviewing.')
@@ -652,13 +372,14 @@ def locked_project(name):
     return Version(versions.pop()), python, environment
 
 
-def without_comment(line):
+def without_comment(line: str) -> str:
+    """Strip a trailing requirement comment while preserving URL fragments."""
     return re.sub(r'(^|\s+)#.*', '', line).strip()
 
 
-def read_pins(path, environment):
+def read_pins(path: Path, environment: dict[str, str]) -> Pins:
     """Map each package in a compiled file to its version, or to its URL."""
-    pins = {}
+    pins: Pins = {}
     for line in path.read_text(encoding='utf-8').splitlines():
         # Hash options follow the requirement on continuation lines.
         requirement = parsed_line(without_comment(line).removesuffix('\\').strip())
@@ -674,7 +395,7 @@ def read_pins(path, environment):
     return pins
 
 
-def included_files(path):
+def included_files(path: Path) -> list[Path]:
     """Return a requirements file and the local files it includes or is constrained by."""
     found = []
     pending = [path]
@@ -693,7 +414,7 @@ def included_files(path):
     return found
 
 
-def mirror_project(source, destination, copied):
+def mirror_project(source: Path, destination: Path, copied: set[Path]) -> None:
     """Link a project into a new directory, with real copies of the files to change."""
     for entry in source.iterdir():
         mirrored = destination / entry.name
@@ -706,7 +427,7 @@ def mirror_project(source, destination, copied):
             mirrored.symlink_to(entry, target_is_directory=entry.is_dir())
 
 
-def relax_requirements(path, name, version, explicit):
+def relax_requirements(path: Path, name: str, version: Version, explicit: bool) -> list[str]:
     """Drop bounds on the package that exclude the version, and return the originals."""
     relaxed = []
     lines = path.read_text(encoding='utf-8').splitlines()
@@ -732,8 +453,8 @@ def relax_requirements(path, name, version, explicit):
     return relaxed
 
 
-def requirements_python(locks):
-    """Find the interpreter the files were compiled for, ignoring this script's own."""
+def requirements_python(locks: Iterable[Path]) -> str:
+    """Find the interpreter identified by compiled requirement headers."""
     versions = set()
     for lock in locks:
         header = re.search(
@@ -766,7 +487,7 @@ def requirements_python(locks):
 class RequirementsProject:
     """Requirements files that are each compiled into a .txt file beside them."""
 
-    def __init__(self, name, inputs):
+    def __init__(self, name: str, inputs: Sequence[str]) -> None:
         self.name = name
         self.root = Path.cwd()
         self.locks = {}
@@ -789,17 +510,22 @@ class RequirementsProject:
         self.python = requirements_python(self.locks.values())
         self.environment = probe_environment(self.python)
         self.pins = {path: read_pins(lock, self.environment) for path, lock in self.locks.items()}
-        self.locked = {path: pins.get(name) for path, pins in self.pins.items()}
+        self.locked: dict[Path, Version | None] = {}
+        for path, pins in self.pins.items():
+            pin = pins.get(name)
+            if isinstance(pin, str):
+                raise ValueError(f'{name} is installed from a URL, not from PyPI.')
+            self.locked[path] = pin
         if not any(self.locked.values()):
             raise ValueError(f'{name} is not pinned in any of the requirements files.')
-        if any(isinstance(version, str) for version in self.locked.values()):
-            raise ValueError(f'{name} is installed from a URL, not from PyPI.')
         self.check_locks()
 
-    def label(self, path):
+    def label(self, path: Path) -> str:
+        """Format a project-relative source label for the report."""
         return path.relative_to(self.root).as_posix()
 
-    def check_order(self):
+    def check_order(self) -> None:
+        """Verify that compiled constraints precede their consumers."""
         compiled = set()
         for path, lock in self.locks.items():
             for other, other_lock in self.locks.items():
@@ -807,7 +533,8 @@ class RequirementsProject:
                     raise ValueError(f'List {self.label(other)} before {self.label(path)}, which uses its output.')
             compiled.add(lock)
 
-    def compile(self, shadow, path, *args):
+    def compile(self, shadow: Path, path: Path, *args: str) -> tuple[subprocess.CompletedProcess[str], Pins | None]:
+        """Compile a scratch input and read its resulting pins."""
         source = path.relative_to(self.root)
         resolved = run_uv(
             '--directory',
@@ -833,7 +560,8 @@ class RequirementsProject:
             pins.pop(omitted, None)
         return resolved, pins
 
-    def check_locks(self):
+    def check_locks(self) -> None:
+        """Check that all compiled locks match their current inputs."""
         with TemporaryDirectory(prefix='package-review-') as directory:
             shadow = Path(directory).resolve()
             mirror_project(self.root, shadow, self.files)
@@ -852,8 +580,9 @@ class RequirementsProject:
                         f'{self.label(path)}: {", ".join(changed)}. Recompile it before reviewing.'
                     )
 
-    def check_candidate(self, version, explicit):
-        results = {}
+    def check_candidate(self, version: Version, explicit: bool) -> Compatibility:
+        """Compile each affected input and compare its pins with the baseline."""
+        results: dict[str, Compatibility] = {}
         resolved_pins = {}
         with TemporaryDirectory(prefix='package-review-') as directory:
             shadow = Path(directory).resolve()
@@ -876,7 +605,7 @@ class RequirementsProject:
                     continue
                 resolved_pins[self.label(path)] = pins
                 before = self.pins[path]
-                changes = [
+                changes: list[Change] = [
                     {
                         'package': package,
                         'from': str(before[package]) if package in before else None,
@@ -888,7 +617,7 @@ class RequirementsProject:
                 results[self.label(path)] = successful_resolution(changes, originals)
 
         # Deltas alone miss versions that stayed pinned in another environment.
-        versions = {}
+        versions: dict[str, dict[str, Version]] = {}
         for label, pins in resolved_pins.items():
             for package, pin in pins.items():
                 if isinstance(pin, Version):
@@ -900,7 +629,7 @@ class RequirementsProject:
         }
 
         statuses = [result['status'] for result in results.values()]
-        compatibility = {
+        compatibility: Compatibility = {
             'status': next(
                 status
                 for status in (
@@ -921,7 +650,14 @@ class RequirementsProject:
         return compatibility
 
 
-def review(name, target=None, requirements=(), ignore_cooldown=False, max_update=None):
+def review(
+    name: str,
+    target: Version | str | None = None,
+    requirements: Sequence[str] = (),
+    ignore_cooldown: bool = False,
+    max_update: str | None = None,
+) -> Review:
+    """Evaluate candidate releases and collect notes up to the selected target."""
     hours = cooldown_hours()
     cooldown = Cooldown(hours) if hours and not ignore_cooldown else None
     explicit = target is not None
@@ -931,23 +667,23 @@ def review(name, target=None, requirements=(), ignore_cooldown=False, max_update
         environment = project.environment
         # Start from the oldest version so that the notes cover every file.
         installed = min(version for version in project.locked.values() if version)
-        locked = {
+        locked: Review = {
             'locked_versions': {
                 project.label(path): str(version) if version else None for path, version in project.locked.items()
             }
         }
 
-        def check(version):
+        def check(version: Version) -> Compatibility:
             return project.check_candidate(version, explicit)
     else:
         pinned_project()
         installed, python, environment = locked_project(name)
         locked = {'locked_version': str(installed)}
 
-        def check(version):
+        def check(version: Version) -> Compatibility:
             return check_candidate(name, version, python)
 
-    report = {
+    report: Review = {
         'package': name,
         **locked,
         'python': environment['python_full_version'],
@@ -956,6 +692,7 @@ def review(name, target=None, requirements=(), ignore_cooldown=False, max_update
     }
     published = cooldown.published(name) if cooldown else published_releases(name)
     stable = stable_upgrades(published, installed)
+    candidates: Iterable[Version]
     if isinstance(target, Version):
         if target <= installed or target not in published:
             report['status'] = 'invalid_target'
@@ -975,14 +712,13 @@ def review(name, target=None, requirements=(), ignore_cooldown=False, max_update
                 and (max_update == 'minor' or version.minor == installed.minor)
             ]
             if not candidates:
-                report.update(
-                    status='no_newer_release', reason=f'No newer stable release within --max-update {max_update}.'
-                )
+                report['status'] = 'no_newer_release'
+                report['reason'] = f'No newer stable release within --max-update {max_update}.'
                 return report
     else:
         candidates = stable[:1] if target == 'bump' else reversed(stable)
 
-    deferred = None
+    deferred: Review | None = None
     for version in candidates:
         reason = cooldown.reason(name, version) if cooldown else None
         compatibility = None
@@ -992,7 +728,9 @@ def review(name, target=None, requirements=(), ignore_cooldown=False, max_update
                 report.setdefault('skipped', {})[str(version)] = compatibility['reason']
                 continue
             if compatibility['status'] == 'unverified' and next_compatible:
-                report.update(status='unverified', target_version=str(version), reason=compatibility['reason'])
+                report.update(
+                    {'status': 'unverified', 'target_version': str(version), 'reason': compatibility['reason']}
+                )
                 return report
             if cooldown and compatibility['status'] == 'compatible_with_companion_changes':
                 reason = cooldown.companion_reason(compatibility)
@@ -1017,7 +755,8 @@ def review(name, target=None, requirements=(), ignore_cooldown=False, max_update
     return report
 
 
-def main():
+def main() -> int:
+    """Emit a review as JSON and signal unverified or invalid requests."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('package', type=lambda name: canonicalize_name(name, validate=True))
     parser.add_argument(

@@ -2,11 +2,14 @@
 
 ## Python style
 
-Run the [Ruff checks](docs/contributing.md#python-style) before submitting Python changes.
+Annotate plugin functions and methods and give public ones short docstrings.
+Aim for at most 1,000 lines per Python file. Investigate splitting larger files.
+Run the [Ruff checks](docs/contributing.md#python-style) and
+[mypy](docs/contributing.md#type-checking) before submitting Python changes.
 
 ## Testing
 
-Add or update tests for new features, behavior changes, and bug fixes.
+Add or update pytest tests for new features, behavior changes, and bug fixes.
 Run the complete test suite before submitting changes. Use the uv command in
 [the contributing guide](docs/contributing.md#validation) to include the
 package review tests.

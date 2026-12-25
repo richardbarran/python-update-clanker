@@ -1,5 +1,7 @@
 """Run an upstream upgrade tool against selected files in a Git checkout."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -7,16 +9,19 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 
-def git(*args, cwd=None):
+def git(*args: str, cwd: Path | None = None) -> bytes:
+    """Return raw Git output to preserve paths and NUL separators."""
     return subprocess.check_output(['git', *args], cwd=cwd)
 
 
-def apply(command, paths, root):
-    batch = []
+def apply(command: Sequence[str], paths: Iterable[str], root: Path | None) -> None:
+    """Run a rewrite in batches small enough for the command line."""
+    batch: list[str] = []
     size = 0
     for path in paths:
         path_size = len(os.fsencode(path)) + 9
@@ -29,7 +34,8 @@ def apply(command, paths, root):
     subprocess.run([*command, *batch], cwd=root, check=True)
 
 
-def run(tool):
+def run(tool: str) -> None:
+    """Validate the requested scope and run the selected upgrade tool."""
     parser = argparse.ArgumentParser()
     parser.add_argument('target', nargs='?', help='Minimum supported major.minor version')
     parser.add_argument('--tool-version', help='Exact upstream tool version')
@@ -156,7 +162,8 @@ def run(tool):
             apply([*command, *selection, '--'], paths, root)
 
 
-def main(tool):
+def main(tool: str) -> None:
+    """Run an upgrade and report subprocess failures to the caller."""
     try:
         run(tool)
     except subprocess.CalledProcessError as error:

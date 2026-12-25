@@ -1,6 +1,9 @@
 """Direct dependency policy for uv application projects."""
 
+from __future__ import annotations
+
 from pathlib import Path
+from typing import Any, Iterator
 
 import tomlkit
 from packaging.requirements import Requirement
@@ -8,7 +11,8 @@ from packaging.requirements import Requirement
 GUIDE = 'https://github.com/richardbarran/python-update-clanker/blob/main/docs/exact-pins.md'
 
 
-def direct_groups(project):
+def direct_groups(project: dict[str, Any]) -> Iterator[tuple[str, list[Any]]]:
+    """Yield each direct dependency section and its original entries."""
     metadata = project.get('project', {})
     yield 'project.dependencies', metadata.get('dependencies', [])
     for extra, entries in metadata.get('optional-dependencies', {}).items():
@@ -18,7 +22,8 @@ def direct_groups(project):
     yield 'tool.uv.dev-dependencies', project.get('tool', {}).get('uv', {}).get('dev-dependencies', [])
 
 
-def pinned_project():
+def pinned_project() -> dict[str, Any]:
+    """Read the application metadata and reject non-exact direct requirements."""
     project = tomlkit.parse(Path('pyproject.toml').read_text(encoding='utf-8')).unwrap()
     problems = []
     for section, entries in direct_groups(project):

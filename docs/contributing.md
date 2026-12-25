@@ -32,6 +32,28 @@ uvx ruff@0.17.8 check plugins/python-update-clanker/bin tests
 uvx ruff@0.17.8 format --check plugins/python-update-clanker/bin tests
 ```
 
+Use Python 3.10-compatible type hints on all plugin functions and methods.
+Give each public function and method a short docstring describing its purpose.
+Ruff checks docstring coverage (D102 and D103) and pytest conventions (PT).
+Tests are exempt from mandatory type hints and docstrings.
+
+Aim for at most 1,000 lines per Python file, including tests. When a file
+grows beyond that, look for a cohesive responsibility to extract. Keep related
+code together when splitting would make maintenance harder.
+
+## Type checking
+
+Run the same mypy check as CI from the repository root.
+
+```sh
+uv run --no-project --python 3.10 --with-requirements requirements-typecheck.txt \
+  python -m mypy plugins/python-update-clanker/bin
+```
+
+The pinned environment includes dependencies used by the standalone scripts.
+Update the corresponding pins when changing their dependencies. Keep exceptions
+local to the affected line and specify the mypy error code.
+
 ## Validation
 
 With Claude Code installed, validate both manifests from the repository root.

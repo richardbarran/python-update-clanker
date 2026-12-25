@@ -13,6 +13,7 @@ from urllib.error import HTTPError
 from zipfile import ZipFile
 
 import pytest
+import release_notes
 import review_package_update as reviewer
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'plugins/python-update-clanker/bin/review_package_update.py'
@@ -551,10 +552,10 @@ class TestReleaseNotes:
             documents.append({'content': linked})
         content = {'documents': documents}
         with (
-            mock.patch.object(reviewer, 'urlopen', urlopen),
-            mock.patch.object(reviewer, 'uv_output', return_value=json.dumps(content)),
+            mock.patch.object(release_notes, 'urlopen', urlopen),
+            mock.patch.object(release_notes, 'uv_output', return_value=json.dumps(content)),
         ):
-            return reviewer.release_notes('alpha', [reviewer.Version(v) for v in versions])
+            return release_notes.release_notes('alpha', [release_notes.Version(v) for v in versions])
 
     def archive(self, files, suffix):
         buffer = io.BytesIO()
@@ -585,11 +586,11 @@ class TestReleaseNotes:
             '1.2: 5/12/2026',
         ):
             with subtests.test(heading=heading):
-                notes = reviewer.extract_notes(f'# {heading}\n\nfixed\n', 'alpha', [reviewer.Version('1.2')])
+                notes = release_notes.extract_notes(f'# {heading}\n\nfixed\n', 'alpha', [release_notes.Version('1.2')])
                 assert notes['1.2']['status'] == 'found'
         for heading in ('Changes', 'Changes since 1.2', 'beta 1.2', '1.2 12/05'):
             with subtests.test(heading=heading):
-                notes = reviewer.extract_notes(f'# {heading}\n\nfixed\n', 'alpha', [reviewer.Version('1.2')])
+                notes = release_notes.extract_notes(f'# {heading}\n\nfixed\n', 'alpha', [release_notes.Version('1.2')])
                 assert notes['1.2']['status'] == 'missing'
 
     def test_linked_changelog_cites_the_document_containing_the_exact_entry(self):
@@ -626,7 +627,7 @@ class TestReleaseNotes:
             f'{body}\n\n\n'
             '.. _changes_7-17-1:\n\nVersion 7.17.1 — 2026-11-03\n---------------------------\n\n- Older fix.\n'
         )
-        notes = reviewer.extract_notes(content, 'coverage', [reviewer.Version('7.17.2')])
+        notes = release_notes.extract_notes(content, 'coverage', [release_notes.Version('7.17.2')])
         assert notes['7.17.2'] == {'status': 'found', 'text': body}
 
     def test_rst_link_ending_in_colon_is_not_an_anchor(self):
@@ -786,7 +787,7 @@ class TestReleaseNotes:
         assert entry['file'] == 'alpha-1.2/CHANGES.md'
 
     def test_download_exceeds_reported_size(self):
-        with mock.patch.object(reviewer, 'MAX_SDIST_BYTES', 10):
+        with mock.patch.object(release_notes, 'MAX_SDIST_BYTES', 10):
             notes = self.notes(
                 '1.2',
                 files=b'small',
@@ -806,8 +807,8 @@ class TestReleaseNotes:
             ):
                 with (
                     subtests.test(suffix=suffix, individual=individual, total=total),
-                    mock.patch.object(reviewer, 'MAX_CHANGELOG_BYTES', individual),
-                    mock.patch.object(reviewer, 'MAX_TOTAL_CHANGELOG_BYTES', total),
+                    mock.patch.object(release_notes, 'MAX_CHANGELOG_BYTES', individual),
+                    mock.patch.object(release_notes, 'MAX_TOTAL_CHANGELOG_BYTES', total),
                 ):
                     files = {'alpha-1.2/CHANGES.md': self.CHANGES}
                     if count == 2:
@@ -818,7 +819,7 @@ class TestReleaseNotes:
                         assert 'changelog size limit' in entry['reason']
 
     def test_oversized_source_archive_is_not_downloaded(self):
-        with mock.patch.object(reviewer, 'MAX_SDIST_BYTES', 1):
+        with mock.patch.object(release_notes, 'MAX_SDIST_BYTES', 1):
             notes = self.notes('1.2', files={'alpha-1.2/CHANGES.md': self.CHANGES})
         assert 'too large' in notes['1.2']['reason']
         assert 'https://files.example/sdist' not in self.requested

@@ -1,0 +1,7 @@
+changelogs==0.15.0
+jsonschema==4.26.0
+markdown-it-py==4.4.0
+mypy==2.5.0
+packaging==26.4
+tomlkit==0.15.3
+types-jsonschema==4.26.0.20261224

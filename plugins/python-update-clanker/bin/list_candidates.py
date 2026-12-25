@@ -4,6 +4,8 @@
 # ///
 """List direct dependency upgrades without resolving or installing dependencies."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import re
@@ -12,8 +14,10 @@ from collections import defaultdict
 from datetime import timezone
 from http.client import HTTPException
 from pathlib import Path
+from typing import Any, Iterator, TypedDict
 
 import tomlkit
+from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
 from packaging.utils import canonicalize_name
 from packaging.version import Version
@@ -30,14 +34,29 @@ from review_package_update import (
 from uv_pins import direct_groups, pinned_project
 
 
-def local(path):
+class Candidate(TypedDict, total=False):
+    package: str
+    current_version: str | None
+    target: str | None
+    target_uploaded_at: str | None
+    update_type: str | None
+    within_constraints: bool | None
+    reason: str | None
+    sources: list[str]
+    status: str
+
+
+def local(path: Path) -> Path:
+    """Return a relative path confined to the project root."""
     try:
         return path.resolve().relative_to(Path.cwd())
     except ValueError as error:
         raise ValueError(f'{path} is outside the project.') from error
 
 
-def requirements(path, seen=None, constraint=False):
+def requirements(
+    path: Path, seen: set[tuple[Path, bool]] | None = None, constraint: bool = False
+) -> Iterator[tuple[str, bool]]:
     """Follow requirements and constraints without treating constraints as dependencies."""
     if seen is None:
         seen = set()
@@ -66,7 +85,8 @@ def requirements(path, seen=None, constraint=False):
                 yield line.split(' --hash=', 1)[0], constraint
 
 
-def project_inputs(inputs):
+def project_inputs(inputs: list[Path] | None) -> list[Path]:
+    """Identify unambiguous requirements inputs with adjacent locks."""
     if not inputs:
         inputs = sorted({*Path().glob('*.in'), *Path('requirements').glob('*.in')})
         if inputs and Path('uv.lock').exists():
@@ -84,7 +104,8 @@ def project_inputs(inputs):
     return paths
 
 
-def uv_files():
+def uv_files() -> tuple[list[tuple[str, bool]], list[str]]:
+    """Read direct declarations and export the frozen uv lock."""
     project = pinned_project()
     metadata = project.get('project', {})
     settings = project.get('tool', {}).get('uv', {})
@@ -107,7 +128,8 @@ def uv_files():
     return declarations, exported.splitlines()
 
 
-def discover(args):
+def discover(args: argparse.Namespace) -> Iterator[tuple[str, dict[str, list[Requirement]], dict[str, Version | None]]]:
+    """Group active declarations and locked versions by distribution."""
     paths = [] if args.uv else project_inputs(args.requirements)
     files = {}
     if paths:
@@ -119,8 +141,8 @@ def discover(args):
         files['uv.lock'] = uv_files()
         python = uv_output('python', 'find', '--no-python-downloads')
     environment = probe_environment(python)
-    declarations = defaultdict(lambda: defaultdict(list))
-    pins = defaultdict(dict)
+    declarations: dict[str, dict[str, list[Requirement]]] = defaultdict(lambda: defaultdict(list))
+    pins: dict[str, dict[str, Version | None]] = defaultdict(dict)
     for source, (inputs, lines) in files.items():
         direct = set()
         active = defaultdict(list)
@@ -153,11 +175,12 @@ def discover(args):
             pins[name][source] = version
         for name in direct:
             pins[name].setdefault(source, None)
-    for name in sorted(pins):
-        yield name, declarations[name], pins[name]
+    for package in sorted(pins):
+        yield package, declarations[package], pins[package]
 
 
-def update_type(current, target):
+def update_type(current: Version, target: Version) -> str:
+    """Classify a version increase by its most significant changed component."""
     if current.epoch != target.epoch or current.major != target.major:
         return 'major'
     if current.minor != target.minor:
@@ -165,7 +188,8 @@ def update_type(current, target):
     return 'patch'
 
 
-def select(row, current, constraints, mode, cooldown):
+def select(row: Candidate, current: Version, constraints: SpecifierSet, mode: str, cooldown: Cooldown) -> Candidate:
+    """Choose a stable release and record its age and constraint status."""
     name = row['package']
     versions = stable_upgrades(cooldown.published(name), current)
     if not versions:
@@ -188,9 +212,10 @@ def select(row, current, constraints, mode, cooldown):
     }
 
 
-def candidates(args, cooldown):
+def candidates(args: argparse.Namespace, cooldown: Cooldown) -> Iterator[Candidate]:
+    """Yield a result for each direct dependency and distinct locked version."""
     for name, declarations, pins in discover(args):
-        base = dict(
+        base: Candidate = dict(
             package=name,
             current_version=None,
             target=None,
@@ -213,7 +238,7 @@ def candidates(args, cooldown):
                 version = None
             grouped[version].append(source)
         for current, sources in grouped.items():
-            row = base | {'sources': sources}
+            row: Candidate = {**base, 'sources': sources}
             if current is None:
                 yield row | {'status': 'unsupported', 'reason': 'No unique exact registry pin.'}
                 continue
@@ -224,7 +249,8 @@ def candidates(args, cooldown):
                 yield row | {'status': 'technical_error', 'reason': str(error)}
 
 
-def markdown(report):
+def markdown(report: dict[str, Any]) -> None:
+    """Print the candidate report as a Markdown table."""
     print(f'## Dependency updates ({report["mode"]})\n')
     print('| Package | Current | Target | Type | Within constraints | Uploaded | Status | Sources | Reason |')
     print('|---|---|---|---|---|---|---|---|---|')
@@ -251,7 +277,8 @@ def markdown(report):
         )
 
 
-def main():
+def main() -> int:
+    """List candidates and signal conflicts or technical errors."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--mode', choices=['bump', 'latest'], default='bump')
     parser.add_argument('--json', action='store_true', help='Emit JSON instead of Markdown')
