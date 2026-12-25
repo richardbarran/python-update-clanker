@@ -22,9 +22,26 @@ def direct_groups(project: dict[str, Any]) -> Iterator[tuple[str, list[Any]]]:
     yield 'tool.uv.dev-dependencies', project.get('tool', {}).get('uv', {}).get('dev-dependencies', [])
 
 
+LEGACY_GUIDE = 'https://github.com/richardbarran/python-update-clanker/blob/main/docs/legacy-pip-tools.md'
+
+
 def pinned_project() -> dict[str, Any]:
     """Read the application metadata and reject non-exact direct requirements."""
-    project = tomlkit.parse(Path('pyproject.toml').read_text(encoding='utf-8')).unwrap()
+    path = Path('pyproject.toml')
+    if not path.is_file():
+        raise ValueError(
+            f'Run from a uv project root with pyproject.toml and uv.lock. For pip-tools see {LEGACY_GUIDE}'
+        )
+    project = tomlkit.parse(path.read_text(encoding='utf-8')).unwrap()
+    settings = project.get('tool', {}).get('python-update-clanker', {})
+    if not isinstance(settings, dict):
+        raise ValueError('[tool.python-update-clanker] must be a table.')
+    if 'cooldown-hours' in settings:
+        raise ValueError(
+            'Replace [tool.python-update-clanker].cooldown-hours with [tool.uv].exclude-newer '
+            '(for example, "3 days") and run uv lock. See '
+            'https://github.com/richardbarran/python-update-clanker/blob/main/docs/review-package-update.md#release-cooldown'
+        )
     problems = []
     for section, entries in direct_groups(project):
         for entry in entries:
@@ -38,5 +55,9 @@ def pinned_project() -> dict[str, Any]:
         raise ValueError(
             'pyproject.toml requires exact pins (name==version) for all direct dependencies. '
             f'Check {", ".join(problems)}. See {GUIDE}'
+        )
+    if not Path('uv.lock').is_file():
+        raise ValueError(
+            f'uv.lock is missing. Create a current lockfile before reviewing. For pip-tools see {LEGACY_GUIDE}'
         )
     return project

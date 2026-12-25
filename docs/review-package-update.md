@@ -6,7 +6,7 @@ Use the [review-package-update skill](../plugins/python-update-clanker/skills/re
 in the target checkout. Use your agent's skill invocation syntax with these arguments.
 
 ```text
-review-package-update PACKAGE [TARGET] [--max-update {patch,minor}] [--ignore-cooldown] [--json]
+review-package-update PACKAGE [TARGET] [--max-update {patch,minor}] [--json]
 ```
 
 - Omit `TARGET` for the latest stable upgrade allowed by the project's constraints.
@@ -34,12 +34,7 @@ installing the candidate into the project environment.
   Every mode checks the locked versions across all dependency groups and extras.
   If uv cannot export them together, the review reports a technical error
   with the uv diagnostic.
-- For pip-tools, the skill checks each applicable `.in` file against its
-  adjacent compiled `.txt`. It processes inputs before files that use their
-  compiled output. Results cover the compilation platform and the Python
-  version in the compiled header.
 - In uv projects every review temporarily relaxes the requested direct pin.
-  In pip-tools projects explicit targets can also relax ranges.
   The report identifies those bounds. Other direct pins stay fixed.
 
 The skill reviews the requested package's release notes from the first newer
@@ -63,8 +58,7 @@ target version's source archive on PyPI. It reads the archive without
 extracting files or running code. The report explains any remaining gaps.
 
 For uv projects only, a caller can [check pre-approved companion upgrades](check-companion-changes.md)
-after the review. The review verdict and JSON schema stay the same. Pip-tools
-projects require manual companion approval.
+after the review. The review verdict and JSON schema stay the same.
 
 ## Security
 
@@ -80,8 +74,7 @@ release and other dependencies. See
 
 - Set a [release cooldown](#release-cooldown) to give PyPI time to quarantine
   reported malware. Three days is a reasonable starting point. Use uv's
-  `exclude-newer` to enforce the cutoff during resolution. The plugin checks
-  companion release ages after resolution. See
+  `exclude-newer` to enforce the cutoff during resolution. See
   [PyPI's cooldown guidance](https://blog.pypi.org/posts/2026-04-02-incident-report-litellm-telnyx-supply-chain-attack/#dependency-cooldowns).
 - Run the review, first install and tests in an isolated, disposable environment
   with test data. Keep production access, credentials, the SSH agent, host
@@ -97,9 +90,7 @@ no-build = true
 
 If the project uses `uv.toml`, set `no-build = true` at its top level instead.
 This setting also affects other uv operations in that project. In uv 0.13.6,
-the project setting blocked a source-only dependency in both `uv lock --dry-run`
-and `uv pip compile`. Setting `UV_NO_BUILD=1` alone still allowed the build
-backend to run during `uv pip compile`.
+the project setting blocked a source-only dependency in `uv lock --dry-run`.
 
 With [source builds disabled](https://docs.astral.sh/uv/reference/settings/#no-build),
 resolution can fail if a dependency has no usable wheel. uv can reuse cached
@@ -115,52 +106,41 @@ malicious release can still run with production permissions after deployment.
 
 ## Release cooldown
 
-Set a minimum release age in the target project's root `pyproject.toml`.
-Both uv and pip-tools projects support this setting.
-
-```toml
-[tool.python-update-clanker]
-cooldown-hours = 72
-```
-
-Omit the setting to disable the cooldown. Use a strictly positive integer.
-Zero, negative numbers, floats, strings and booleans produce `technical_error`.
-
-The helper measures age from the earliest non-yanked PyPI file upload for
-each release. It uses one UTC reference time throughout the review. A release
-exactly 72 hours old passes a 72-hour cooldown. If the helper cannot establish
-eligibility from upload times, the skill returns `technical_error`.
-
-- With no target, the helper tries stable releases from newest to oldest.
-  It skips recent candidates and proposals that require recent companions.
-  If none qualifies and at least one was deferred, it reports the newest
-  deferred candidate.
-- `next-compatible` tries stable releases from oldest to newest within the
-  requested ceiling. It uses the same cooldown checks and reports the oldest
-  deferred candidate if none qualifies.
-- `bump` checks only the next stable release. An exact target checks only that
-  version. Neither mode substitutes a different version.
-- After resolution, the helper queries PyPI for companion additions, upgrades
-  and downgrades. Removals and unchanged pins need no age check. A recent
-  companion defers that proposal. The helper does not re-resolve the same
-  target with alternative companion pins.
-- Deferred reviews skip changelog analysis. Eligible reviews still cover
-  intermediate releases, regardless of age.
-
-Use `review-package-update django bump --ignore-cooldown` to bypass the plugin's
-age checks once. Configuration validation still applies.
-
-uv also supports [dependency cooldowns](https://docs.astral.sh/uv/concepts/resolution/#dependency-cooldowns)
-through a resolver setting in `pyproject.toml`.
+Use uv 0.13.8 or later. Set [uv’s native cutoff](https://docs.astral.sh/uv/reference/settings/#exclude-newer)
+in the application’s `pyproject.toml`. In `uv.toml`, omit the table header.
 
 ```toml
 [tool.uv]
-exclude-newer = "72 hours"
+exclude-newer = "3 days"
+exclude-newer-package = { django = "7 days" }
 ```
 
-The plugin filters review proposals. uv filters files during dependency
-resolution, including outside this skill. Both settings can coexist.
-`--ignore-cooldown` leaves uv restrictions in place.
+To migrate from `[tool.python-update-clanker].cooldown-hours = 72`, remove
+that key, add the three-day setting above and run `uv lock`. Inspect the
+diff and run `uv lock --check`. The plugin rejects the retired key so an
+existing cooldown cannot silently disappear. Remove `--ignore-cooldown`
+and `--cooldown-hours` from callers. These overrides are no longer available.
+
+A duration advances with the clock. An absolute timestamp such as
+`"2026-03-10T12:00:00Z"` stays fixed. uv compares individual distribution
+files with the cutoff and excludes a file uploaded exactly at that instant.
+A package-specific value overrides the global setting. Setting a package’s
+value to `false` exempts that package. Review exceptions carefully.
+
+The helper uses uv’s dry-run resolution for targets and companions, including
+per-index policies. uv can select an older eligible companion. When resolution
+fails and uv explicitly reports filtering by `exclude-newer`, the helper
+returns the diagnostic as a cooldown reason. A generic conflict alone does
+not establish that a release was filtered.
+
+- With no target, try stable releases from newest to oldest.
+- With `next-compatible`, try them from oldest to newest within the ceiling.
+- With `bump` or an exact version, check only the requested release.
+
+Automatic searches continue past deferred versions. If none resolves, report
+the first deferred target in search order when one exists. A deferred review
+skips changelog analysis. Successful reviews still cover intermediate releases.
+For a fixed cutoff, waiting will not make a later upload eligible.
 
 ## Response fields
 
@@ -174,7 +154,7 @@ fields are allowed.
 | `verdict` | string | One of the seven outcomes below. |
 | `reason` | string | One non-empty sentence suitable for notifications or logs. Identify the specific outcome or failure. |
 | `package` | string | Requested distribution name in canonical PyPI form. |
-| `current_version` | string or null | Unique current pin among files using the package. Use null if unknown or if pins differ. |
+| `current_version` | string or null | Current registry version in uv.lock. Use null if unknown or ambiguous. |
 | `packages` | object | Map package names to proposed version strings. |
 | `removed_packages` | array | Unique package names proposed for removal. Use `[]` for none. |
 | `report` | string | Self-contained Markdown for a merge request. Only `cooldown`, `technical_error` and `invalid_target` allow an empty string. |
@@ -196,7 +176,7 @@ excluding skipped candidates when a later choice succeeds.
 | --- | --- | --- | --- |
 | 1 | `invalid_target` | Malformed, unavailable, yanked-only or non-newer target, or no newer stable release within the requested ceiling before applying the cooldown. | Stop and log the reason. |
 | 2 | `technical_error` | An operational failure prevents assessment. Examples include network failures, missing or stale locks, and resolver execution errors. | Stop and log the failing step. |
-| 3 | `cooldown` | The target or a proposed companion is too recent. | Retry later. |
+| 3 | `cooldown` | uv reports filtering the target or a companion. | Check the cutoff before retrying. |
 | 4 | `cannot_install` | Python or dependency conflict, no compatible release, confirmed project break, or required notes unavailable after independent checks. | Notify a developer. |
 | 5 | `needs_review` | Unclear scope, uncertain compatibility or impact, or divergent proposals. | Request the specific check in the report. |
 | 6 | `companion_changes_required` | Review passed and another package must change, including an addition or removal. | Decide how to review the companion changes. |
@@ -205,19 +185,6 @@ excluding skipped candidates when a later choice succeeds.
 A failed lookup that prevents verification is a technical error. If completed
 checks establish that release notes are missing, use `cannot_install`.
 An explicitly empty changelog entry can still be assessed.
-
-### Multiple requirements files
-
-Combine results from all applicable files. A confirmed conflict in one file
-blocks the upgrade. A file that does not use the requested package needs no
-upgrade. A file already at or above the target keeps its version.
-
-Compare resulting direct and transitive versions, including unchanged pins.
-If versions differ, use `needs_review` unless a higher priority applies.
-Name the discrepancy in `reason` and list the files and versions in `report`.
-Omit ambiguous proposals from both collections. Keep the requested target
-when known and explain any file already above it. Document different starting
-versions even if they converge.
 
 ### Report contents
 
@@ -275,18 +242,18 @@ These fictional assessments use abbreviated reports.
 }
 ```
 
-### Divergent versions
+### Uncertain impact
 
 ```json
 {
   "schema_version": "1.1",
   "verdict": "needs_review",
-  "reason": "Production and local requirements resolve different versions of Beta.",
+  "reason": "The impact of an Alpha API change needs verification.",
   "package": "alpha",
   "current_version": "1.0",
   "packages": {"alpha": "1.1"},
   "removed_packages": [],
-  "report": "## Check the Beta constraints\n\n- `prod.in` resolves Beta 1.0.\n- `local.in` resolves Beta 2.0."
+  "report": "## Check the Alpha API\n\nConfirm whether the application relies on the changed default."
 }
 ```
 
@@ -311,7 +278,7 @@ These fictional assessments use abbreviated reports.
 {
   "schema_version": "1.1",
   "verdict": "technical_error",
-  "reason": "Recompile the stale prod.txt file before reviewing Alpha.",
+  "reason": "Refresh the stale uv.lock file before reviewing Alpha.",
   "package": "alpha",
   "current_version": null,
   "packages": {},
@@ -341,7 +308,7 @@ These fictional assessments use abbreviated reports.
 {
   "schema_version": "1.1",
   "verdict": "cooldown",
-  "reason": "Alpha 2.0 is within the 72-hour cooldown.",
+  "reason": "uv excluded Alpha 2.0 because it was uploaded after the cutoff.",
   "package": "alpha",
   "current_version": "1.0",
   "packages": {"alpha": "2.0"},

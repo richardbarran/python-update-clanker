@@ -52,6 +52,5 @@ references do not qualify. Do not replace a local or Git dependency with a
 registry package just to pass the check.
 
 Python version ranges, build requirements, separate uv resolver constraints
-and transitive lockfile entries are outside this rule. The pip-tools workflow
-is unchanged. Published libraries generally need compatibility ranges and
+and transitive lockfile entries are outside this rule. Published libraries generally need compatibility ranges and
 should keep them. This application workflow does not support those libraries.

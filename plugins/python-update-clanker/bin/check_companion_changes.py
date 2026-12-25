@@ -32,10 +32,6 @@ def allowed_companions(name: str) -> set[str]:
     """Read and validate the directional companion rule for a package."""
     project = pinned_project()
     settings = project.get('tool', {}).get('python-update-clanker', {})
-    if 'cooldown-hours' in settings:
-        hours = settings['cooldown-hours']
-        if type(hours) is not int or hours <= 0:
-            raise ValueError('cooldown-hours must be a positive integer.')
     rules = settings.get('preapproved-companions', {})
     if not isinstance(rules, dict):
         raise ValueError('Expected a preapproved-companions table.')

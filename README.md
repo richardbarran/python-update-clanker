@@ -14,7 +14,8 @@ Use this when planning an upgrade or returning to a project after a while. The g
 
 ### `review-package-update` — Review a dependency upgrade
 
-The skill automatically discovers dependency files in uv and pip-tools projects. Both require uv to be installed.
+Dependency discovery and review require uv 0.13.8 or later and a current `uv.lock`.
+For pip-tools projects, [keep a separate installation of 0.4.7](docs/legacy-pip-tools.md).
 
 Give the skill a PyPI distribution name and an optional target.
 
@@ -37,7 +38,7 @@ Reviewing a package can run its build backend. See
 
 **uv projects only:** [Check pre-approved companion upgrades](docs/check-companion-changes.md)
 against a reviewed proposal and a scratch lockfile. The caller manages consent
-and applies the changes. This feature does not support pip-tools.
+and applies the changes.
 
 #### Optional release cooldown
 
@@ -45,13 +46,12 @@ To defer reviews of recent PyPI releases, add this setting to the target
 project's `pyproject.toml`. It applies to the requested package and companion changes.
 
 ```toml
-[tool.python-update-clanker]
-cooldown-hours = 72
+[tool.uv]
+exclude-newer = "3 days"
 ```
 
-Use a positive integer. Zero is invalid. Omit the setting to disable the cooldown.
-For a one-off exception, use `review-package-update django bump --ignore-cooldown`.
-This leaves uv's `exclude-newer` setting in effect.
+Run `uv lock` after changing the setting. If migrating, remove the old
+`cooldown-hours` key and stop passing plugin cooldown flags.
 See [cooldown behaviour and uv settings](docs/review-package-update.md#release-cooldown).
 
 ### `run-pyupgrade` — Modernize Python source

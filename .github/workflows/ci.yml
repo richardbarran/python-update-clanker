@@ -36,10 +36,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.10", "3.14"]
+        include:
+          - python: "3.10"
+            uv: "0.13.8"
+          - python: "3.14"
+            uv: "latest"
     steps:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ matrix.uv }}
 
       - name: Run tests
         run: |

@@ -8,7 +8,6 @@ Use the absolute path to the plugin's bin directory.
 ```sh
 uv run --script /path/to/bin/list_candidates.py
 uv run --script /path/to/bin/list_candidates.py --mode latest --json
-uv run --script /path/to/bin/list_candidates.py --requirements prod.in --requirements dev.in
 ```
 
 The script queries public PyPI for package names. Use it with public dependencies.
@@ -19,29 +18,39 @@ the review skill for compatibility and release notes.
 ## Scope
 
 - For uv, the script reads project dependencies, extras and dependency groups
-  and runs a frozen export of uv.lock. Workspaces and dynamic dependencies
+  and runs an offline `uv export --locked --no-build`. Workspaces and dynamic dependencies
   are unsupported.
-- For pip-tools, it looks for root-level .in files and requirements/*.in,
-  each paired with a sibling .txt file. Repeat --requirements to choose inputs
-  explicitly, or use --uv to select uv in a mixed project.
 - Markers are evaluated for the selected interpreter and current platform.
-  Requirements included with -r count as declarations. Constraints supplied
-  with -c restrict direct dependencies without adding packages to the report.
-  When -r includes a compiled .txt with a sibling .in, the .in identifies
-  direct packages and the .txt supplies constraints. Without a sibling,
-  the script treats the included file as handwritten requirements.
-- Only locks where the package is directly required contribute versions and
-  constraints. Equal versions share a row. Different direct versions get
-  separate rows. Incompatible explicit bounds produce a conflict.
+  Only direct dependencies appear in the report. Resolver constraints can
+  restrict these packages without adding new ones. Conflicting declarations
+  produce a conflict. The legacy `--uv` selector is still accepted.
 
 ## Selection and output
 
 The default bump mode selects the next stable release. Latest mode selects
 the newest stable release outside cooldown, or reports the newest as deferred
-if all are too recent. Both skip yanked files and local versions. Set
-cooldown-hours under [tool.python-update-clanker] in pyproject.toml or override
-it with --cooldown-hours N (a positive integer). The earliest non-yanked upload
-determines eligibility.
+if all are too recent. Both skip yanked files and local versions.
+
+## Cutoffs and JSON migration
+
+Use uv 0.13.8 or later. Configure [native release cutoffs](review-package-update.md#release-cooldown)
+and refresh the lock with `uv lock`. The export checks that the lock is current.
+Discovery uses the global and per-package settings in `uv.lock`, including
+absolute cutoffs and exemptions. It measures relative durations at one UTC
+instant for the entire listing. The earliest non-yanked PyPI upload must
+precede the cutoff. Incomplete evidence that cannot establish eligibility
+produces a technical error.
+
+Discovery is a preview. The lock does not record per-index cutoff overrides,
+and the earliest file may be incompatible with the application. Review both
+`candidate` and `cooldown` rows with `next-compatible` to let uv resolve
+against its actual indexes and supported environments.
+
+Candidate JSON **2.0** removes the top-level `cooldown_hours`. Read each
+row’s `exclude_newer` instead. It contains the lock-derived UTC timestamp or
+`null` when no lock cutoff applies to that package. Update validators and
+remove `--cooldown-hours` before upgrading. The package review response
+remains at version 1.1.
 
 The [JSON schema](../plugins/python-update-clanker/schemas/list-candidates.json)
 defines the machine-readable report. The within_constraints field describes

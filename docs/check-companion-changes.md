@@ -2,8 +2,7 @@
 
 For uv applications, dependency checks require [exact pins for all direct dependencies](exact-pins.md).
 
-**Only uv projects with a uv.lock file are supported.** For pip-tools projects,
-continue to review companion changes manually.
+**Only uv projects with a uv.lock file are supported.**
 
 A package such as `psycopg[binary]` can require a matching release of
 `psycopg-binary`. Add a rule to the consuming project's trusted

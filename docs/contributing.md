@@ -75,7 +75,7 @@ uv run --no-project --with pytest==9.2.0 --with jsonschema --with markdown-it-py
   python -m pytest -v
 ```
 
-CI runs the suite on Python 3.10 and 3.14. To reproduce either run locally,
+CI tests Python 3.10 with uv 0.13.8 and Python 3.14 with the latest uv. To reproduce either run locally,
 add `--python 3.10` or `--python 3.14` after `--no-project`.
 
 Use pytest assertions and fixtures for new tests. Use parameterisation for
