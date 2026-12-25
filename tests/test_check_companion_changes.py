@@ -93,6 +93,10 @@ wheels = [{{ url = "https://files.pythonhosted.org/binary-{version}.whl" }}]
         self.assertIs(result['eligible'], eligible)
         return result
 
+    def test_range_blocks_companion_approval(self):
+        self.write({'pyproject.toml': '[project]\ndependencies = ["alpha>=1"]\n' + self.config})
+        self.assertIn('docs/exact-pins.md', self.verify(False)['reason'])
+
     def test_allowed_subset_and_canonical_names(self):
         result = self.verify(True)
         self.assertEqual(
@@ -209,7 +213,7 @@ wheels = [{{ url = "https://files.pythonhosted.org/binary-{version}.whl" }}]
         self.write(
             {
                 'pyproject.toml': '[project]\nname="app"\nversion="1"\nrequires-python=">=3.10"\n'
-                'dependencies=["client"]\n' + self.rule + 'client=["binary"]\n'
+                'dependencies=["client==1.0"]\n' + self.rule + 'client=["binary"]\n'
             }
         )
         Path('uv.lock').unlink()
@@ -217,8 +221,17 @@ wheels = [{{ url = "https://files.pythonhosted.org/binary-{version}.whl" }}]
         baseline = Path('uv.lock').read_text()
         self.wheel('client', '1.1', 'binary==1.1')
         self.wheel('binary', '1.1')
+        original = Path('pyproject.toml').read_text()
+        self.write({'pyproject.toml': original.replace('client==1.0', 'client==1.1')})
         subprocess.run(['uv', 'lock', '--upgrade-package', 'client==1.1'], check=True, capture_output=True)
-        self.write({'baseline.lock': baseline, 'scratch.lock': Path('uv.lock').read_text(), 'uv.lock': baseline})
+        self.write(
+            {
+                'pyproject.toml': original,
+                'baseline.lock': baseline,
+                'scratch.lock': Path('uv.lock').read_text(),
+                'uv.lock': baseline,
+            }
+        )
         self.assessment.update(
             package='client',
             current_version='1.0',
@@ -226,3 +239,7 @@ wheels = [{{ url = "https://files.pythonhosted.org/binary-{version}.whl" }}]
             report='Upgrade client and binary to 1.1.',
         )
         self.verify(True, 'client')
+        scratch = Path('scratch.lock').read_text()
+        self.assertIn('specifier = "==1.1"', scratch)
+        self.write({'scratch.lock': scratch.replace('specifier = "==1.1"', 'specifier = ">=1.1"')})
+        self.verify(False, 'client')

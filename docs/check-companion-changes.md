@@ -1,5 +1,7 @@
 # Pre-approved companion upgrades
 
+For uv applications, dependency checks require [exact pins for all direct dependencies](exact-pins.md).
+
 **Only uv projects with a uv.lock file are supported.** For pip-tools projects,
 continue to review companion changes manually.
 
@@ -33,7 +35,8 @@ apply the update.
    report, including both old and new versions for every change. Only a
    `companion_changes_required` verdict can use this rule. Keep the existing
    handling for independent updates and all other verdicts.
-3. Regenerate the proposed uv.lock in a disposable copy of the project.
+3. In a disposable copy, change only the requested direct pin to the
+   reviewed version and regenerate uv.lock.
    From the original project root run the following command, substituting
    the paths to the plugin and the files saved for this proposal.
 
@@ -47,8 +50,9 @@ uv run --script /path/to/bin/check_companion_changes.py psycopg \
 4. Require exit code 0 and a valid [eligibility response](../plugins/python-update-clanker/schemas/check-companion-changes.json)
    with `eligible: true`. Confirm that the inputs are still the ones reviewed,
    the working lock and project configuration remain unchanged, and the pass
-   still has consent. Apply the verified scratch lock as a unit without
-   regenerating it. Never auto-apply changes to project declarations.
+   still has consent. Obtain separate approval for the direct pin change.
+   Verify that this is the only declaration change. Apply the approved pin
+   and verified scratch lock together and run `uv lock --check`.
 5. Without consent or with any discrepancy, leave the working lock untouched.
    Defer for human review or follow the original verdict, including cooldowns
    and technical errors. Never retry by silently overriding a failed check.
@@ -59,7 +63,9 @@ The checker validates the [review 1.1 response](../plugins/python-update-clanker
 and compares the working lock byte for byte with the saved baseline. It
 compares parsed baseline and scratch locks against the exact set of reviewed
 package names and destination versions. Every participating package must
-move from the same existing version to the same higher version. All other
+move from the same existing version to the same higher version. The root
+package metadata must reflect the requested pin change wherever it records
+that exact pin in `requires-dist` or `requires-dev`. All other
 package entries and top-level lock settings must remain unchanged.
 
 Version 1 of the checker conservatively declines ambiguous pins, additions,

@@ -1,5 +1,7 @@
 # List direct dependency updates
 
+For uv applications, dependency checks require [exact pins for all direct dependencies](exact-pins.md).
+
 Run the script from the target project root with uv. It prints Markdown by default.
 Use the absolute path to the plugin's bin directory.
 

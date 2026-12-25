@@ -1,5 +1,7 @@
 # Package update review JSON format 1.1
 
+For uv applications, dependency checks require [exact pins for all direct dependencies](exact-pins.md).
+
 Use the [review-package-update skill](../plugins/python-update-clanker/skills/review-package-update/SKILL.md)
 in the target checkout. Use your agent's skill invocation syntax with these arguments.
 
@@ -36,7 +38,8 @@ installing the candidate into the project environment.
   adjacent compiled `.txt`. It processes inputs before files that use their
   compiled output. Results cover the compilation platform and the Python
   version in the compiled header.
-- Explicit targets can relax bounds on the requested package during review.
+- In uv projects every review temporarily relaxes the requested direct pin.
+  In pip-tools projects explicit targets can also relax ranges.
   The report identifies those bounds. Other direct pins stay fixed.
 
 The skill reviews the requested package's release notes from the first newer

@@ -24,7 +24,8 @@ if shutil.which('uv') is None:
 if not MISSING:
     spec = importlib.util.spec_from_file_location('review_package_update', SCRIPT)
     reviewer = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(reviewer)
+    with mock.patch.object(sys, 'path', [str(SCRIPT.parent), *sys.path]):
+        spec.loader.exec_module(reviewer)
 
 
 @unittest.skipIf(MISSING, f'missing {", ".join(MISSING)}; see docs/contributing.md')
@@ -174,7 +175,7 @@ class UvProjectReview(ReviewCase):
 
     def test_automatic_cooldown_fallback(self):
         self.lock('alpha==1.0', 'beta==1.0')
-        self.lock('alpha', 'beta')
+        self.lock('alpha==1.0')
         self.configure_cooldown()
         recent = datetime.now(timezone.utc).isoformat()
         self.uploads['alpha', '2.0'] = [recent]
@@ -211,22 +212,45 @@ class UvProjectReview(ReviewCase):
         self.assertEqual(report['status'], 'unverified')
         self.assertIn('upload time', report['reason'])
 
-    def test_default_respects_declared_bounds(self):
-        self.lock('alpha==1.0', 'beta<2')
-        report = self.review('alpha')
-        self.assertEqual(report['status'], 'no_compatible_release')
-        self.assertEqual(set(report['skipped']), {'1.1', '2.0', '3.0'})
+    def test_non_exact_declarations_stop_review_before_resolution(self):
+        self.write(
+            {
+                'pyproject.toml': """[project]
+dependencies = ["alpha==1.0", "beta<2"]
+[project.optional-dependencies]
+docs = ["sphinx~=7.0"]
+[dependency-groups]
+tests = ["pytest==8.*", "mock", {include-group = "lint"}]
+lint = ["ruff>=0.1,<1"]
+[tool.uv]
+dev-dependencies = ["tool===1"]
+"""
+            }
+        )
+        with mock.patch.object(reviewer, 'locked_project') as resolve:
+            report = self.review('alpha', '2.0', '--ignore-cooldown', code=1)
+        resolve.assert_not_called()
+        self.assertEqual(report['status'], 'unverified')
+        for text in ('beta<2', 'sphinx', 'pytest', 'mock', 'ruff', 'tool===1', 'docs/exact-pins.md'):
+            self.assertIn(text, report['reason'])
+        self.assertNotIn('alpha', report['reason'])
+
+    def test_default_preserves_uv_constraints(self):
+        self.lock('alpha==1.0')
+        with Path('pyproject.toml').open('a') as project:
+            project.write('[tool.uv]\nconstraint-dependencies = ["alpha<2"]\n')
+        subprocess.run(['uv', 'lock'], check=True, capture_output=True)
+        self.assertEqual(self.review('alpha')['target_version'], '1.1')
 
     def test_default_skips_releases_that_conflict(self):
         self.lock('alpha==1.0', 'beta==1.0')
-        self.lock('alpha', 'beta==1.0')
         report = self.review('alpha')
         self.assertEqual(report['locked_version'], '1.0')
         self.assertEqual(report['target_version'], '1.1')
         self.assertEqual(set(report['skipped']), {'2.0', '3.0'})
         self.assertEqual(
             report['releases']['1.1']['compatibility'],
-            {'status': 'compatible', 'companion_changes': [], 'relaxed_requirements': []},
+            {'status': 'compatible', 'companion_changes': [], 'relaxed_requirements': ['alpha==1.0']},
         )
 
     def test_bump_relaxes_the_requested_pin(self):
@@ -283,7 +307,7 @@ class UvProjectReview(ReviewCase):
 
     def test_next_compatible_companion_cooldown(self):
         self.lock('alpha==1.0', 'beta==1.0')
-        self.lock('alpha==1.0', 'beta')
+        self.lock('alpha==1.0')
         self.wheel('alpha', '1.0.1', 'beta>=2')
         self.configure_cooldown()
         self.uploads['beta', '2.0'] = [datetime.now(timezone.utc).isoformat()]
@@ -304,15 +328,12 @@ class UvProjectReview(ReviewCase):
             subprocess.run(['uv', 'lock'], check=True, capture_output=True)
             for args in [('bump',), ('1.1',), ('next-compatible',), ()]:
                 with self.subTest(section=section, args=args):
-                    if not args:
-                        # Keep the existing lock while permitting a newer release.
-                        path.write_text(path.read_text().replace('alpha==1.0', 'alpha<2'))
-                        subprocess.run(['uv', 'lock'], check=True, capture_output=True)
                     report = self.review('alpha', *args)
                     self.assertEqual(report['locked_version'], '1.0')
-                    self.assertEqual(report['target_version'], '1.1')
-                    relaxed = report['releases']['1.1']['compatibility']['relaxed_requirements']
-                    self.assertEqual(relaxed, ['alpha==1.0'] if args else [])
+                    expected = '1.1' if args else '2.0'
+                    self.assertEqual(report['target_version'], expected)
+                    relaxed = report['releases'][expected]['compatibility']['relaxed_requirements']
+                    self.assertEqual(relaxed, ['alpha==1.0'])
 
     def test_conflicting_extras_report_export_error(self):
         self.lock()
@@ -339,7 +360,7 @@ class UvProjectReview(ReviewCase):
 
     def test_exact_target_reports_companion_changes(self):
         self.lock('alpha==1.0', 'beta<2')
-        self.lock('alpha==1.0', 'beta')
+        self.lock('alpha==1.0')
         report = self.review('alpha', '2.0')
         self.assertEqual(list(report['releases']), ['1.1', '2.0'])
         self.assertEqual(
@@ -369,6 +390,7 @@ class UvProjectReview(ReviewCase):
         self.assertEqual(self.review('beta', 'bump')['status'], 'no_next_release')
 
     def test_unusable_lock_is_unverified(self):
+        self.write({'pyproject.toml': '[project]\ndependencies = ["alpha==1.0"]'})
         self.assertIn('uv.lock is missing', self.review('alpha', code=1)['reason'])
         self.lock('alpha==1.0')
         self.write(
@@ -377,7 +399,7 @@ class UvProjectReview(ReviewCase):
         self.assertEqual(self.review('alpha', code=1)['status'], 'unverified')
 
     def test_package_absent_from_lock_is_unverified(self):
-        self.lock('beta')
+        self.lock('beta==1.0')
         self.assertIn('No unique registry version', self.review('alpha', code=1)['reason'])
 
 

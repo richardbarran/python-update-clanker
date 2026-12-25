@@ -13,6 +13,7 @@ import tomlkit
 from jsonschema import Draft202012Validator
 from packaging.utils import canonicalize_name
 from packaging.version import Version
+from uv_pins import pinned_project
 
 SCHEMAS = Path(__file__).resolve().parents[1] / 'schemas'
 
@@ -24,7 +25,7 @@ def distribution(value):
 
 
 def allowed_companions(name):
-    project = tomlkit.parse(Path('pyproject.toml').read_text(encoding='utf-8')).unwrap()
+    project = pinned_project()
     settings = project.get('tool', {}).get('python-update-clanker', {})
     if 'cooldown-hours' in settings:
         hours = settings['cooldown-hours']
@@ -116,6 +117,19 @@ def fixed_fields(package):
     return fields, origins
 
 
+def expect_root_pin(packages, name, old, new):
+    """Adjust the in-memory baseline for uv's copy of the reviewed direct pin."""
+    for package in packages.values():
+        if package['source'] not in ({'virtual': '.'}, {'editable': '.'}):
+            continue
+        metadata = package.get('metadata', {})
+        groups = [metadata.get('requires-dist', []), *metadata.get('requires-dev', {}).values()]
+        for entries in groups:
+            for entry in entries:
+                if distribution(entry['name']) == name and entry.get('specifier') == f'=={old}':
+                    entry['specifier'] = f'=={new}'
+
+
 def check(name, baseline, proposed, review):
     versions, old, new = reviewed_versions(review, name)
     allowed = allowed_companions(name)
@@ -130,6 +144,7 @@ def check(name, baseline, proposed, review):
         raise ValueError('Lock settings or resolution markers changed.')
     if previous.keys() != following.keys():
         raise ValueError('Packages were added or removed.')
+    expect_root_pin(previous, name, old, new)
     changed = {key for key in previous if previous[key] != following[key]}
     if changed != set(versions):
         raise ValueError('The proposed lock changes differ from the review.')

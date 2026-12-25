@@ -35,6 +35,7 @@ from packaging.utils import (
     parse_wheel_filename,
 )
 from packaging.version import InvalidVersion, Version
+from uv_pins import direct_groups, pinned_project
 
 ENVIRONMENT_PROBE = """
 import json
@@ -545,14 +546,7 @@ def successful_resolution(changes, relaxed):
 
 
 def relax_target(project, name, version):
-    metadata = project.get('project', {})
-    uv = project.get('tool', {}).get('uv', {})
-    declarations = [
-        metadata.get('dependencies', []),
-        *metadata.get('optional-dependencies', {}).values(),
-        *project.get('dependency-groups', {}).values(),
-        uv.get('constraint-dependencies', []),
-    ]
+    declarations = [entries for _, entries in direct_groups(project)]
     relaxed = set()
     for requirements in declarations:
         for index, value in enumerate(requirements):
@@ -570,7 +564,7 @@ def relax_target(project, name, version):
     return sorted(relaxed)
 
 
-def check_candidate(name, version, python, explicit):
+def check_candidate(name, version, python):
     args = (
         'lock',
         '--dry-run',
@@ -582,11 +576,9 @@ def check_candidate(name, version, python, explicit):
         '--color',
         'never',
     )
-    relaxed = []
     root = Path.cwd()
-    if explicit:
-        project = tomlkit.parse((root / 'pyproject.toml').read_text(encoding='utf-8'))
-        relaxed = relax_target(project, name, version)
+    project = tomlkit.parse((root / 'pyproject.toml').read_text(encoding='utf-8'))
+    relaxed = relax_target(project, name, version)
     if relaxed:
         # Give uv the original lock preferences and project files with only the target bounds relaxed.
         with TemporaryDirectory(prefix='package-review-') as directory:
@@ -948,11 +940,12 @@ def review(name, target=None, requirements=(), ignore_cooldown=False, max_update
         def check(version):
             return project.check_candidate(version, explicit)
     else:
+        pinned_project()
         installed, python, environment = locked_project(name)
         locked = {'locked_version': str(installed)}
 
         def check(version):
-            return check_candidate(name, version, python, explicit)
+            return check_candidate(name, version, python)
 
     report = {
         'package': name,

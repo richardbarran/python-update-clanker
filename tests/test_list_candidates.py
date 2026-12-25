@@ -42,6 +42,17 @@ class Candidates(review.ReviewCase):
         validator.validate(report)
         return report['results']
 
+    def test_range_stops_listing_before_export(self):
+        self.write({'pyproject.toml': '[project]\ndependencies = ["alpha==1", "beta>=1"]'})
+        with mock.patch.object(cli, 'uv_output') as uv, redirect_stderr(io.StringIO()) as errors:
+            with self.assertRaises(SystemExit) as failure:
+                self.run_cli('--uv', '--json', '--cooldown-hours', '1')
+        self.assertEqual(failure.exception.code, 2)
+        self.assertIn('beta>=1', errors.getvalue())
+        self.assertIn('docs/exact-pins.md', errors.getvalue())
+        uv.assert_not_called()
+        self.lookup.assert_not_called()
+
     def test_uv(self):
         review.UvProjectReview.lock(self, 'alpha==1.0')
         lock = Path('uv.lock').read_bytes()

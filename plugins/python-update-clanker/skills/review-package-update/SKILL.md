@@ -40,6 +40,11 @@ Resolving dependencies can execute third-party build backends even in a dry
 run. Run reviews in a disposable environment without sensitive credentials
 or production access. Preserve restrictions on source builds.
 
+For uv applications, every review temporarily relaxes only the requested
+direct pin. If the helper reports non-exact dependencies, stop and include
+the offending declarations and the documentation link in the response.
+Do not rewrite the declarations or retry with a different target.
+
 The helper reads `[tool.python-update-clanker].cooldown-hours` from the target
 root's `pyproject.toml`. Omit the setting to disable it. Only positive integers
 are valid. Forward `--ignore-cooldown` only when explicitly requested. It skips

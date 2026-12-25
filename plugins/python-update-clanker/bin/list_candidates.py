@@ -27,6 +27,7 @@ from review_package_update import (
     uv_output,
     without_comment,
 )
+from uv_pins import direct_groups, pinned_project
 
 
 def local(path):
@@ -84,15 +85,12 @@ def project_inputs(inputs):
 
 
 def uv_files():
-    project = tomlkit.parse(Path('pyproject.toml').read_text(encoding='utf-8')).unwrap()
+    project = pinned_project()
     metadata = project.get('project', {})
     settings = project.get('tool', {}).get('uv', {})
     if 'workspace' in settings or 'dependencies' in metadata.get('dynamic', []):
         raise ValueError('Workspace or dynamic dependency discovery is unsupported.')
-    groups = [metadata.get('dependencies', []), settings.get('dev-dependencies', [])]
-    groups.extend(metadata.get('optional-dependencies', {}).values())
-    groups.extend(project.get('dependency-groups', {}).values())
-    declarations = [(line, False) for group in groups for line in group if isinstance(line, str)]
+    declarations = [(line, False) for _, group in direct_groups(project) for line in group if isinstance(line, str)]
     declarations.extend((line, True) for line in settings.get('constraint-dependencies', []))
     exported = uv_output(
         'export',
@@ -118,8 +116,8 @@ def discover(args):
             lock = path.with_suffix('.txt')
             files[str(lock)] = list(requirements(path)), lock.read_text(encoding='utf-8').splitlines()
     else:
-        python = uv_output('python', 'find', '--no-python-downloads')
         files['uv.lock'] = uv_files()
+        python = uv_output('python', 'find', '--no-python-downloads')
     environment = probe_environment(python)
     declarations = defaultdict(lambda: defaultdict(list))
     pins = defaultdict(dict)
