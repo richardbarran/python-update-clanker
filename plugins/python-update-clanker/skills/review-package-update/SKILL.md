@@ -19,7 +19,11 @@ version published on PyPI with a non-yanked file. These targets relax bounds tha
 exclude the candidate version on the requested package for the dry run.
 With `next-compatible`, `--max-update patch` keeps the current major and minor, and
 `--max-update minor` keeps the current major and includes patch releases.
-Both ceilings keep the current version epoch. Omit the option for an unrestricted search.
+Both ceilings keep the current version epoch. The helper applies the project’s
+`[tool.python-update-clanker.allowed-updates]` limits to every mode, including
+exact targets. The stricter of the project and command-line limits wins.
+Relay validation errors and explain any ceiling that rules out an upgrade.
+Do not change the project policy to obtain a proposal.
 
 Check the target project's instructions, dependency documentation, configuration,
 and lockfile. Identify the uv project root. If the intended scope remains

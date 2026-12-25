@@ -32,7 +32,7 @@ from packaging.version import InvalidVersion, Version
 from release_notes import Note, release_notes
 from tomlkit.toml_document import TOMLDocument
 from uv_commands import run_uv, uv_output
-from uv_pins import direct_groups, pinned_project
+from uv_pins import direct_groups, pinned_project, within_limit
 
 Uploads = dict[Version, list[str | None]]
 Change = TypedDict('Change', {'package': str, 'from': str | None, 'to': str | None})
@@ -306,7 +306,10 @@ def review(
     """Evaluate candidate releases and collect notes up to the selected target."""
     explicit = target is not None
     next_compatible = target == 'next-compatible'
-    pinned_project()
+    _, limits = pinned_project()
+    configured = limits.get(name)
+    if configured == 'patch' or max_update is None:
+        max_update = configured
     installed, python, environment = locked_project(name)
     report: Review = {
         'package': name,
@@ -315,6 +318,10 @@ def review(
         'platform': environment['sys_platform'],
         'releases': {},
     }
+    if isinstance(target, Version) and not within_limit(installed, target, max_update):
+        report['status'] = 'invalid_target'
+        report['reason'] = f'{target} exceeds the {max_update} limit for {name} at {installed}.'
+        return report
     published = published_releases(name)
     stable = stable_upgrades(published, installed)
     candidates: Iterable[Version]
@@ -324,24 +331,19 @@ def review(
             report['reason'] = f'{target} must be newer than {installed} and have a non-yanked PyPI file.'
             return report
         candidates = [target]
-    elif not stable:
-        report['status'] = 'no_next_release' if target == 'bump' else 'no_newer_release'
-        return report
-    elif next_compatible:
-        candidates = stable
-        if max_update:
-            candidates = [
-                version
-                for version in stable
-                if (version.epoch, version.major) == (installed.epoch, installed.major)
-                and (max_update == 'minor' or version.minor == installed.minor)
-            ]
-            if not candidates:
-                report['status'] = 'no_newer_release'
-                report['reason'] = f'No newer stable release within --max-update {max_update}.'
-                return report
     else:
-        candidates = stable[:1] if target == 'bump' else reversed(stable)
+        eligible = [version for version in stable if within_limit(installed, version, max_update)]
+        if not eligible:
+            report['status'] = 'no_next_release' if target == 'bump' else 'no_newer_release'
+            if max_update:
+                report['reason'] = f'No newer stable release within the {max_update} limit for {name}.'
+            return report
+        if next_compatible:
+            candidates = eligible
+        elif target == 'bump':
+            candidates = eligible[:1]
+        else:
+            candidates = reversed(eligible)
 
     deferred: Review | None = None
     for version in candidates:

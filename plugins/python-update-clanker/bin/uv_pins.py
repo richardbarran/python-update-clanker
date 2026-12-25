@@ -7,6 +7,8 @@ from typing import Any, Iterator
 
 import tomlkit
 from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name, is_normalized_name
+from packaging.version import Version
 
 GUIDE = 'https://github.com/richardbarran/python-update-clanker/blob/main/docs/exact-pins.md'
 
@@ -25,8 +27,42 @@ def direct_groups(project: dict[str, Any]) -> Iterator[tuple[str, list[Any]]]:
 LEGACY_GUIDE = 'https://github.com/richardbarran/python-update-clanker/blob/main/docs/legacy-pip-tools.md'
 
 
-def pinned_project() -> dict[str, Any]:
-    """Read the application metadata and reject non-exact direct requirements."""
+def update_type(current: Version, target: Version) -> str:
+    """Classify a version increase by its most significant changed component."""
+    if current.epoch != target.epoch or current.major != target.major:
+        return 'major'
+    if current.minor != target.minor:
+        return 'minor'
+    return 'patch'
+
+
+def within_limit(current: Version, target: Version, limit: str | None) -> bool:
+    """Check a proposed increase against the allowed release series."""
+    if limit is None:
+        return True
+    change = update_type(current, target)
+    return change == 'patch' or (limit == 'minor' and change == 'minor')
+
+
+def update_limits(settings: dict[str, Any]) -> dict[str, str]:
+    """Validate all package ceilings before any candidates are considered."""
+    rules = settings.get('allowed-updates', {})
+    if not isinstance(rules, dict):
+        raise ValueError('[tool.python-update-clanker.allowed-updates] must be a table.')
+    limits = {}
+    for name, value in rules.items():
+        if not is_normalized_name(name):
+            raise ValueError(
+                f'Invalid allowed-updates key {name!r}. Use a canonical distribution name such as {canonicalize_name(name)!r}.'
+            )
+        if value not in ('patch', 'minor'):
+            raise ValueError(f'Invalid allowed-updates value for {name}. Expected "patch" or "minor".')
+        limits[name] = value
+    return limits
+
+
+def pinned_project() -> tuple[dict[str, Any], dict[str, str]]:
+    """Read application metadata and update limits, rejecting non-exact direct requirements."""
     path = Path('pyproject.toml')
     if not path.is_file():
         raise ValueError(
@@ -42,6 +78,7 @@ def pinned_project() -> dict[str, Any]:
             '(for example, "3 days") and run uv lock. See '
             'https://github.com/richardbarran/python-update-clanker/blob/main/docs/review-package-update.md#release-cooldown'
         )
+    limits = update_limits(settings)
     problems = []
     for section, entries in direct_groups(project):
         for entry in entries:
@@ -60,4 +97,4 @@ def pinned_project() -> dict[str, Any]:
         raise ValueError(
             f'uv.lock is missing. Create a current lockfile before reviewing. For pip-tools see {LEGACY_GUIDE}'
         )
-    return project
+    return project, limits

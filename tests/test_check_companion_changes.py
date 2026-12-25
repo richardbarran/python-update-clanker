@@ -87,6 +87,17 @@ wheels = [{{ url = "https://files.pythonhosted.org/binary-{version}.whl" }}]
         assert result['eligible'] is eligible
         return result
 
+    @pytest.mark.parametrize('package', ['psycopg', 'psycopg-binary'])
+    def test_preapproval_respects_package_limits(self, package):
+        self.offline.write(
+            {
+                'pyproject.toml': self.config + f'[tool.python-update-clanker.allowed-updates]\n{package}="patch"\n',
+                'scratch.lock': self.lock('3.4.0'),
+            }
+        )
+        self.assessment['packages'] = {'psycopg': '3.4.0', 'psycopg-binary': '3.4.0'}
+        assert 'allowed-updates' in self.verify()['reason']
+
     def test_range_blocks_companion_approval(self):
         self.offline.write({'pyproject.toml': '[project]\ndependencies = ["alpha>=1"]\n' + self.config})
         assert 'docs/exact-pins.md' in self.verify(False)['reason']

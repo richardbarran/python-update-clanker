@@ -27,6 +27,10 @@ the review skill for compatibility and release notes.
 
 ## Selection and output
 
+Both modes apply the project’s [package limits](review-package-update.md#update-policies)
+before checking release dates. When a limit excludes every newer stable
+release, the row is `up_to_date` with an explanation in `reason`.
+
 The default bump mode selects the next stable release. Latest mode selects
 the newest stable release outside cooldown, or reports the newest as deferred
 if all are too recent. Both skip yanked files and local versions.

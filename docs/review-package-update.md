@@ -23,6 +23,37 @@ object without code fences or commentary. Omit `--json` for interactive Markdown
 The Python helper supplies resolver and release evidence to the skill.
 Calling it directly skips the project impact assessment.
 
+## Update policies
+
+Set optional limits in the application’s `pyproject.toml`.
+
+```toml
+[tool.python-update-clanker.allowed-updates]
+django = "patch"
+django-filter = "minor"
+```
+
+Use canonical distribution names. Lowercase the name and replace each run of
+dots, underscores or hyphens with one hyphen. For example, use `django-filter`
+for `Django_Filter`. The plugin validates the entire table before discovery
+or review, including entries for packages outside the current environment.
+
+| Setting | From 5.2.10, consider | Exclude |
+|---|---|---|
+| `"patch"` | 5.2.11 | 5.3 and 6.0 |
+| `"minor"` | 5.2.11 and 5.3 | 6.0 |
+| No entry | All newer stable public releases | No version ceiling |
+
+Both limits preserve the version epoch. They apply to the requested package
+in every mode. A stricter `--max-update` narrows `next-compatible`. It cannot
+widen the project limit. An exact target outside the limit returns
+`invalid_target` before resolution. If no eligible stable release remains,
+the helper returns `no_next_release` for `bump` or `no_newer_release` otherwise.
+
+Limits guide plugin selection. They do not change uv’s dependency constraints
+or authorise updates. Keep [exact direct pins](exact-pins.md) and review any
+companion changes separately.
+
 ## Scope
 
 The skill reads the project's documentation, configuration and lockfiles.

@@ -156,6 +156,32 @@ dev-dependencies = ["tool===1"]
         assert list(report['skipped']) == ['1.0.1', '1.0.2']
         assert list(report['releases']) == ['1.0.1', '1.0.2', '1.0.3']
 
+    @pytest.mark.parametrize(('configured', 'requested'), [('patch', 'minor'), ('minor', 'patch')])
+    def test_stricter_limit_wins(self, configured, requested):
+        self.offline.lock('alpha==1.0')
+        with Path('pyproject.toml').open('a') as project:
+            project.write(f'[tool.python-update-clanker.allowed-updates]\nalpha="{configured}"\n')
+        report = self.offline.review('Alpha', 'next-compatible', '--max-update', requested)
+        assert report['status'] == 'no_newer_release'
+        assert 'patch' in report['reason']
+
+    def test_project_limit_applies_to_every_review_mode(self):
+        self.offline.lock('alpha==1.0')
+        with Path('pyproject.toml').open('a') as project:
+            project.write('[tool.python-update-clanker.allowed-updates]\nalpha="minor"\n')
+        assert self.offline.review('alpha')['target_version'] == '1.1'
+        assert self.offline.review('alpha', 'next-compatible')['target_version'] == '1.1'
+        assert self.offline.review('alpha', '1.1')['target_version'] == '1.1'
+        with mock.patch.object(reviewer, 'check_candidate') as check:
+            report = self.offline.review('alpha', '2.0', code=1)
+            assert report['status'] == 'invalid_target'
+            assert 'minor' in report['reason']
+            check.assert_not_called()
+        self.offline.lock('alpha==1.1')
+        with Path('pyproject.toml').open('a') as project:
+            project.write('[tool.python-update-clanker.allowed-updates]\nalpha="minor"\n')
+        assert self.offline.review('alpha', 'bump')['status'] == 'no_next_release'
+
     def test_next_compatible_respects_the_version_ceiling(self):
         self.offline.lock('alpha==1.0')
         report = self.offline.review('alpha', 'next-compatible', '--max-update', 'patch')

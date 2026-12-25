@@ -40,6 +40,20 @@ Reviewing a package can run its build backend. See
 against a reviewed proposal and a scratch lockfile. The caller manages consent
 and applies the changes.
 
+#### Limit upgrades by package
+
+In the consuming application’s `pyproject.toml`, set the largest update to
+consider for each package. Unlisted packages have no update ceiling.
+
+```toml
+[tool.python-update-clanker.allowed-updates]
+django = "patch"
+pillow = "minor"
+```
+
+This keeps Django on its current major and minor, and Pillow on its current
+major. See [update policies](docs/review-package-update.md#update-policies).
+
 #### Optional release cooldown
 
 To defer reviews of recent PyPI releases, add this setting to the target

@@ -152,3 +152,45 @@ class TestCandidates:
         assert 'legacy-pip-tools.md' in errors.getvalue()
         assert 'legacy-pip-tools.md' in self.offline.review('alpha', code=1)['reason']
         self.lookup.assert_not_called()
+
+    @pytest.mark.parametrize(('limit', 'target'), [('patch', '1.0.1'), ('minor', '1.1'), (None, '2')])
+    def test_latest_obeys_update_policy(self, limit, target):
+        self.offline.lock('alpha==1.0')
+        rule = f'alpha="{limit}"' if limit else 'beta="patch"'
+        with Path('pyproject.toml').open('a') as project:
+            project.write(f'[tool.python-update-clanker.allowed-updates]\n{rule}\n')
+        (row,) = self.run_cli('--mode', 'latest', '--json')
+        assert row['target'] == target
+
+    @pytest.mark.parametrize('mode', ['bump', 'latest'])
+    def test_no_allowed_upgrade(self, mode):
+        self.offline.lock('alpha==1.0')
+        with Path('pyproject.toml').open('a') as project:
+            project.write('[tool.python-update-clanker.allowed-updates]\nalpha="patch"\n')
+        del self.releases[Version('1.0.1')]
+        (row,) = self.run_cli('--mode', mode, '--json')
+        assert row['status'] == 'up_to_date'
+        assert 'patch' in row['reason']
+
+    @pytest.mark.parametrize(
+        'rule',
+        [
+            'Beta="patch"',
+            'my_pkg="minor"',
+            '"foo.bar"="patch"',
+            'foo--bar="minor"',
+            'beta="major"',
+            'beta=false',
+            'beta=["minor"]',
+        ],
+    )
+    def test_invalid_policy_stops_before_discovery(self, rule):
+        self.offline.lock('alpha==1.0')
+        with Path('pyproject.toml').open('a') as project:
+            project.write(f'[tool.python-update-clanker.allowed-updates]\n{rule}\n')
+        with redirect_stderr(io.StringIO()) as errors, pytest.raises(SystemExit) as caught:
+            self.run_cli('--json')
+        assert caught.value.code == 2
+        assert 'allowed-updates' in errors.getvalue()
+        assert 'allowed-updates' in self.offline.review('alpha', code=1)['reason']
+        self.lookup.assert_not_called()

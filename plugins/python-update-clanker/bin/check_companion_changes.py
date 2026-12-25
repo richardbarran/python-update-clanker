@@ -16,7 +16,7 @@ import tomlkit
 from jsonschema import Draft202012Validator
 from packaging.utils import canonicalize_name
 from packaging.version import Version
-from uv_pins import pinned_project
+from uv_pins import pinned_project, within_limit
 
 SCHEMAS = Path(__file__).resolve().parents[1] / 'schemas'
 
@@ -28,9 +28,8 @@ def distribution(value: object) -> str:
     return canonicalize_name(value, validate=True)
 
 
-def allowed_companions(name: str) -> set[str]:
+def allowed_companions(project: dict[str, Any], name: str) -> set[str]:
     """Read and validate the directional companion rule for a package."""
-    project = pinned_project()
     settings = project.get('tool', {}).get('python-update-clanker', {})
     rules = settings.get('preapproved-companions', {})
     if not isinstance(rules, dict):
@@ -137,8 +136,12 @@ def expect_root_pin(packages: dict[str, dict[str, Any]], name: str, old: str, ne
 
 def check(name: str, baseline: Path, proposed: Path, review: Path) -> list[dict[str, str]]:
     """Verify that the scratch lock contains exactly the reviewed changes."""
+    project, limits = pinned_project()
+    allowed = allowed_companions(project, name)
     versions, old, new = reviewed_versions(review, name)
-    allowed = allowed_companions(name)
+    for package in versions:
+        if not within_limit(Version(old), Version(new), limits.get(package)):
+            raise ValueError(f'{package} {new} exceeds its allowed-updates limit.')
     if not (set(versions) - {name}) <= allowed:
         raise ValueError('The review includes an unapproved companion.')
     original = baseline.read_bytes()

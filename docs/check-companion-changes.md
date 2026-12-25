@@ -20,6 +20,10 @@ are normalised. Empty lists, wildcards, duplicate names after normalisation
 and self-references invalidate the configuration. Unchanged companions
 do not have to participate.
 
+Pre-approval cannot override [package limits](review-package-update.md#update-policies).
+The checker revalidates the requested package and each reviewed companion
+against the current limits before accepting a lockstep change.
+
 ## Interactive workflow
 
 The checker evaluates eligibility only. It never prompts, installs packages,

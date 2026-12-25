@@ -28,7 +28,7 @@ from review_package_update import (
 )
 from uv_commands import uv_output
 from uv_cutoffs import Cutoffs
-from uv_pins import direct_groups, pinned_project
+from uv_pins import direct_groups, pinned_project, update_type, within_limit
 
 
 class Candidate(TypedDict, total=False):
@@ -44,9 +44,8 @@ class Candidate(TypedDict, total=False):
     status: str
 
 
-def uv_files() -> tuple[list[tuple[str, bool]], list[str]]:
+def uv_files(project: dict[str, Any]) -> tuple[list[tuple[str, bool]], list[str]]:
     """Read direct declarations and export the current uv lock."""
-    project = pinned_project()
     metadata = project.get('project', {})
     settings = project.get('tool', {}).get('uv', {})
     if 'workspace' in settings or 'dependencies' in metadata.get('dynamic', []):
@@ -70,9 +69,9 @@ def uv_files() -> tuple[list[tuple[str, bool]], list[str]]:
     return declarations, exported.splitlines()
 
 
-def discover() -> Iterator[tuple[str, list[Requirement], Version | None]]:
+def discover(project: dict[str, Any]) -> Iterator[tuple[str, list[Requirement], Version | None]]:
     """Match active direct declarations to the selected interpreter's uv pins."""
-    inputs, lines = uv_files()
+    inputs, lines = uv_files(project)
     environment = probe_environment(uv_output('python', 'find', '--no-python-downloads'))
     direct: set[str] = set()
     active: dict[str, list[Requirement]] = defaultdict(list)
@@ -104,15 +103,6 @@ def discover() -> Iterator[tuple[str, list[Requirement], Version | None]]:
         yield package, active[package], pins.get(package)
 
 
-def update_type(current: Version, target: Version) -> str:
-    """Classify a version increase by its most significant changed component."""
-    if current.epoch != target.epoch or current.major != target.major:
-        return 'major'
-    if current.minor != target.minor:
-        return 'minor'
-    return 'patch'
-
-
 def first_upload(
     name: str, version: Version, times: list[str | None], cutoff: datetime | None
 ) -> tuple[datetime | None, str | None]:
@@ -139,7 +129,7 @@ def first_upload(
 
 
 def select(
-    row: Candidate, current: Version, constraints: SpecifierSet, mode: str, cutoff: datetime | None
+    row: Candidate, current: Version, constraints: SpecifierSet, mode: str, cutoff: datetime | None, limit: str | None
 ) -> Candidate:
     """Choose the first eligible release or report the first deferred release."""
     name = row['package']
@@ -147,6 +137,13 @@ def select(
     versions = stable_upgrades(published, current)
     if not versions:
         return row | {'status': 'up_to_date'}
+    if limit:
+        versions = [version for version in versions if within_limit(current, version, limit)]
+        if not versions:
+            return row | {
+                'status': 'up_to_date',
+                'reason': f'No newer stable release within the {limit} limit for {name}.',
+            }
     if mode == 'latest':
         versions.reverse()
     else:
@@ -173,7 +170,8 @@ def select(
 
 def candidates(args: argparse.Namespace) -> Iterator[Candidate]:
     """Yield a result for each direct dependency and distinct locked version."""
-    packages = list(discover())
+    project, limits = pinned_project()
+    packages = list(discover(project))
     cutoffs = Cutoffs.from_lock()
     for name, declarations, current in packages:
         cutoff = cutoffs.for_package(name)
@@ -198,7 +196,7 @@ def candidates(args: argparse.Namespace) -> Iterator[Candidate]:
             continue
         row['current_version'] = str(current)
         try:
-            yield select(row, current, bounds, args.mode, cutoff)
+            yield select(row, current, bounds, args.mode, cutoff, limits.get(name))
         except (ValueError, OSError, HTTPException, KeyError, TypeError) as error:
             yield row | {'status': 'technical_error', 'reason': str(error)}
 
