@@ -1,4 +1,4 @@
-"""Retrieve linked documents in the review helper's isolated Python 3.10 process."""
+"""Retrieve linked documents in the review helper's isolated Python 3.10 or 3.11 process."""
 
 from __future__ import annotations
 

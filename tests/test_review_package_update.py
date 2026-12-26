@@ -615,3 +615,14 @@ class TestReleaseNotes:
             notes = self.notes('1.2', files={'alpha-1.2/CHANGES.md': self.CHANGES})
         assert 'too large' in notes['1.2']['reason']
         assert 'https://files.example/sdist' not in self.requested
+
+
+def test_changelog_process_does_not_inherit_token(monkeypatch):
+    monkeypatch.setenv('CHANGELOGS_GITHUB_API_TOKEN', 'sentinel')
+    monkeypatch.setenv('UV_CACHE_DIR', '/local/cache')
+    with mock.patch.object(release_notes, 'uv_output', return_value='{}') as run:
+        release_notes.release_notes('alpha', [])
+    env = run.call_args.kwargs['env']
+    assert 'CHANGELOGS_GITHUB_API_TOKEN' not in env
+    assert env['UV_CACHE_DIR'] == '/local/cache'
+    assert release_notes.os.environ['CHANGELOGS_GITHUB_API_TOKEN'] == 'sentinel'

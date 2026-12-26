@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import tarfile
@@ -286,8 +287,9 @@ def linked_notes(documents: list[dict[str, str]], name: str, versions: list[Vers
 
 def release_notes(name: str, versions: list[Version]) -> Notes:
     """Collect release evidence with GitHub and archive fallbacks."""
-    # If we hit GitHub rate limits, consider setting CHANGELOGS_GITHUB_API_TOKEN
-    # for the changelogs library. Our direct GitHub fallback remains unauthenticated.
+    # Keep credentials away from upstream changelog URLs, including redirects.
+    env = os.environ.copy()
+    env.pop('CHANGELOGS_GITHUB_API_TOKEN', None)
     # changelogs uses imp, which was removed in Python 3.12.
     try:
         result = json.loads(
@@ -296,12 +298,13 @@ def release_notes(name: str, versions: list[Version]) -> Notes:
                 '--isolated',
                 '--no-project',
                 '--python',
-                '3.10',
+                '>=3.10,<3.12',
                 '--with',
                 'changelogs==0.15.0',
                 'python',
                 str(Path(__file__).with_name('changelog_documents.py')),
                 name,
+                env=env,
             )
         )
     except (ValueError, OSError, subprocess.SubprocessError) as error:
