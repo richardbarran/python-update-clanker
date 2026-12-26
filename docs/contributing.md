@@ -80,3 +80,18 @@ add `--python 3.10` or `--python 3.14` after `--no-project`.
 
 Use pytest assertions and fixtures for new tests. Use parameterisation for
 independent cases and subtests for checks that share an expensive setup.
+
+## Script locks
+
+Commit each inline script's adjacent `.py.lock` file. After reviewing an
+upgrade, regenerate its lock from the repository root, for example
+
+```sh
+uv lock --no-config --no-build --script plugins/python-update-clanker/bin/list_candidates.py --upgrade-package packaging
+```
+
+Check the lock diff and run the CI entry point checks. Keep the lock beside the
+script when copying a plugin. A missing or stale lock or unavailable compatible
+wheel should stop the command. Do not retry without the checks. The flags on
+`uv run` apply to the plugin's tooling. The helpers run separate uv commands
+in the consuming project to honour its configuration.

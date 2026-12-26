@@ -25,7 +25,7 @@ symlinks may still refer outside that copy. The copy does not isolate build code
 Set `plugin` to the absolute plugin root. Run the following before each review.
 
 ```sh
-uv run --script "$plugin/bin/update_dependencies.py" baseline
+uv run --no-config --locked --no-build --script "$plugin/bin/update_dependencies.py" baseline
 ```
 
 Save the returned `baseline` string. Obtain a fresh [JSON review](review-package-update.md)
@@ -33,7 +33,7 @@ for the package and target. Save it outside the checkout. For example, to previe
 with that review and the saved baseline, run
 
 ```sh
-uv run --script "$plugin/bin/update_dependencies.py" direct django 5.2.11 \
+uv run --no-config --locked --no-build --script "$plugin/bin/update_dependencies.py" direct django 5.2.11 \
   --review "$review" --baseline "$baseline"
 ```
 
@@ -45,7 +45,7 @@ changes require manual review.
 For a separate transitive refresh, capture a fresh baseline and run
 
 ```sh
-uv run --script "$plugin/bin/update_dependencies.py" batch --baseline "$baseline"
+uv run --no-config --locked --no-build --script "$plugin/bin/update_dependencies.py" batch --baseline "$baseline"
 ```
 
 The batch excludes all direct declarations, even inactive extras and groups. It upgrades

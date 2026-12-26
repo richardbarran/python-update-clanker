@@ -1,8 +1,13 @@
+# /// script
+# requires-python = ">=3.10,<3.12"
+# dependencies = ["changelogs==0.15.0"]
+# ///
 """Retrieve linked documents in the review helper's isolated Python 3.10 or 3.11 process."""
 
 from __future__ import annotations
 
 import contextlib
+import importlib
 import json
 import sys
 from typing import Any, Callable
@@ -46,6 +51,10 @@ def lookup(name: str) -> dict[str, Any]:
 
 
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--check-import']:
+        importlib.import_module('changelogs.changelogs')
+
+        sys.exit(0)
     with contextlib.redirect_stdout(sys.stderr):
         result = lookup(sys.argv[1])
     print(json.dumps(result))

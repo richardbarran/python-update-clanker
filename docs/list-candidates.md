@@ -6,8 +6,8 @@ Run the script from the target project root with uv. It prints Markdown by defau
 Use the absolute path to the plugin's bin directory.
 
 ```sh
-uv run --script /path/to/bin/list_candidates.py
-uv run --script /path/to/bin/list_candidates.py --mode latest --json
+uv run --no-config --locked --no-build --script /path/to/bin/list_candidates.py
+uv run --no-config --locked --no-build --script /path/to/bin/list_candidates.py --mode latest --json
 ```
 
 The script queries public PyPI for package names. Use it with public dependencies.

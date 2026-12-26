@@ -622,6 +622,7 @@ def test_changelog_process_does_not_inherit_token(monkeypatch):
     monkeypatch.setenv('UV_CACHE_DIR', '/local/cache')
     with mock.patch.object(release_notes, 'uv_output', return_value='{}') as run:
         release_notes.release_notes('alpha', [])
+    assert {'--locked', '--no-build', '--script'} <= set(run.call_args.args)
     env = run.call_args.kwargs['env']
     assert 'CHANGELOGS_GITHUB_API_TOKEN' not in env
     assert env['UV_CACHE_DIR'] == '/local/cache'

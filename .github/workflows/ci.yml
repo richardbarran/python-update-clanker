@@ -47,6 +47,20 @@ jobs:
         with:
           version: ${{ matrix.uv }}
 
+      - name: Check shipped script locks and entry points
+        working-directory: plugins/python-update-clanker/bin
+        run: |
+          for script in *.py; do
+            if grep -q '^# /// script$' "$script"; then
+              uv lock --no-config --no-build --check --script "$script"
+            fi
+          done
+          for script in list_candidates review_package_update check_companion_changes update_dependencies; do
+            uv run --no-config --locked --no-build --python "${{ matrix.python }}" --script "$script.py" --help
+          done
+          uv run --no-config --locked --no-build --python "${{ matrix.python == '3.10' && '3.10' || '3.11' }}" \
+            --script changelog_documents.py --check-import
+
       - name: Run tests
         run: |
           uv run --no-project --python "${{ matrix.python }}" \
