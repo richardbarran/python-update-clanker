@@ -1,7 +1,3 @@
-# /// script
-# requires-python = ">=3.10"
-# dependencies = ["jsonschema>=4.18", "packaging>=24.2", "tomlkit"]
-# ///
 """Check a reviewed uv lockstep upgrade without authorising or applying it."""
 
 from __future__ import annotations

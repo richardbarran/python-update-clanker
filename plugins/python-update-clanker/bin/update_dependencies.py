@@ -1,7 +1,3 @@
-# /// script
-# requires-python = ">=3.10"
-# dependencies = ["jsonschema>=4.18", "packaging>=24.2", "tomlkit"]
-# ///
 """Preview and apply reviewed dependency changes in a single uv application."""
 
 from __future__ import annotations

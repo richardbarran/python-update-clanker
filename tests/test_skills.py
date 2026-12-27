@@ -1,4 +1,7 @@
+import json
 from pathlib import Path
+
+import tomlkit
 
 PLUGIN = Path(__file__).resolve().parents[1] / 'plugins' / 'python-update-clanker'
 
@@ -14,12 +17,9 @@ class TestSkillInstructions:
                 assert '](../../WRITING.md)' in skill.read_text(encoding='utf-8')
 
 
-def test_script_entry_points_require_shipped_locks():
-    for path in (PLUGIN / 'skills').glob('*/SKILL.md'):
-        for line in path.read_text().splitlines():
-            if 'uv run ' in line and '--script' in line:
-                assert 'uv run --no-config --locked --no-build --script' in line
-    scripts = [p for p in (PLUGIN / 'bin').glob('*.py') if p.read_text().startswith('# /// script')]
-    assert scripts
-    for script in scripts:
-        assert script.with_suffix('.py.lock').is_file()
+def test_runtime_project_matches_plugin_versions():
+    project = tomlkit.parse((PLUGIN / 'pyproject.toml').read_text())['project']
+    assert (PLUGIN / 'uv.lock').is_file()
+    for platform in ['.claude-plugin', '.codex-plugin']:
+        manifest = json.loads((PLUGIN / platform / 'plugin.json').read_text())
+        assert project['version'] == manifest['version']

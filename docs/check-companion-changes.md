@@ -44,7 +44,7 @@ apply the update.
    the paths to the plugin and the files saved for this proposal.
 
 ```sh
-uv run --no-config --locked --no-build --script /path/to/bin/check_companion_changes.py psycopg \
+uv run --isolated --no-config --locked --no-build --project /path/to /path/to/bin/check_companion_changes.py psycopg \
     --baseline /tmp/review/baseline.lock \
     --proposed /tmp/review/scratch/uv.lock \
     --review /tmp/review/assessment.json --json

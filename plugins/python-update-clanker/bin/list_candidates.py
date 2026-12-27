@@ -1,7 +1,3 @@
-# /// script
-# requires-python = ">=3.10"
-# dependencies = ["markdown-it-py", "packaging>=26.4", "tomlkit"]
-# ///
 """List direct dependency upgrades without resolving or installing dependencies."""
 
 from __future__ import annotations

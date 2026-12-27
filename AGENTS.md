@@ -21,8 +21,9 @@ pushed. If they change shipped plugin code or skills, include one version bump
 in the push. Use the version the user requests, or increment the patch version
 by default. If the outgoing commits already contain the intended bump, use it.
 
-Set the same version in both manifests:
+Set the same version in the project and both manifests.
 
+- `plugins/python-update-clanker/pyproject.toml` (refresh `uv.lock` too)
 - `plugins/python-update-clanker/.codex-plugin/plugin.json`
 - `plugins/python-update-clanker/.claude-plugin/plugin.json`
 

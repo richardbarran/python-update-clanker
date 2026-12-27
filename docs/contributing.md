@@ -17,19 +17,13 @@ claude --plugin-dir /absolute/path/to/python-update-clanker/plugins/python-updat
 
 ## Python style
 
-Use Ruff for the plugin scripts and tests. The formatter targets 120 characters
-and prefers single quotes. To sort imports, apply safe fixes and format the code, run
+Run the following checks from the repository root. The plugin contains the
+shared project configuration and lock so both ship with marketplace installs.
 
 ```sh
-uvx ruff@0.17.8 check --fix plugins/python-update-clanker/bin tests
-uvx ruff@0.17.8 format plugins/python-update-clanker/bin tests
-```
-
-Before submitting Python changes, review the diff and run both checks from the repository root.
-
-```sh
-uvx ruff@0.17.8 check plugins/python-update-clanker/bin tests
-uvx ruff@0.17.8 format --check plugins/python-update-clanker/bin tests
+plugin=plugins/python-update-clanker
+uv run --project "$plugin" --locked --no-build --group dev ruff check --config "$plugin/pyproject.toml" "$plugin/bin" tests
+uv run --project "$plugin" --locked --no-build --group dev ruff format --check --config "$plugin/pyproject.toml" "$plugin/bin" tests
 ```
 
 Use Python 3.10-compatible type hints on all plugin functions and methods.
@@ -43,16 +37,13 @@ code together when splitting would make maintenance harder.
 
 ## Type checking
 
-Run the same mypy check as CI from the repository root.
+Run mypy with the optional changelog group on Python 3.10.
 
 ```sh
-uv run --no-project --python 3.10 --with-requirements requirements-typecheck.txt \
-  python -m mypy plugins/python-update-clanker/bin
+plugin=plugins/python-update-clanker
+uv run --project "$plugin" --locked --no-build --python 3.10 --group dev --group changelog \
+  python -m mypy --config-file "$plugin/pyproject.toml" "$plugin/bin"
 ```
-
-The pinned environment includes dependencies used by the standalone scripts.
-Update the corresponding pins when changing their dependencies. Keep exceptions
-local to the affected line and specify the mypy error code.
 
 ## Validation
 
@@ -66,32 +57,21 @@ claude plugin validate ./plugins/python-update-clanker
 Add or update tests for new features, behavior changes, and bug fixes.
 Run the complete test suite before submitting changes.
 
-Run the following command from the repository root. The package review tests
-need uv and the helper's dependencies, which uv downloads on the first run.
-The tests themselves use no network access or installed upgrade tools.
+Run the complete suite from the repository root. The tests use local
+fixtures and need no installed upgrade tools.
 
 ```sh
-uv run --no-project --with pytest==9.2.0 --with jsonschema --with markdown-it-py --with "packaging>=26.4" --with tomlkit \
-  python -m pytest -v
+plugin=plugins/python-update-clanker
+uv run --project "$plugin" --locked --no-build --group dev python -m pytest -c "$plugin/pyproject.toml" tests -v
 ```
 
-CI tests Python 3.10 with uv 0.13.8 and Python 3.14 with the latest uv. To reproduce either run locally,
-add `--python 3.10` or `--python 3.14` after `--no-project`.
+CI uses Python 3.10 with uv 0.13.8 and Python 3.14 with the latest uv.
+Pass `--python 3.10` or `--python 3.14` before `--group dev` to select an interpreter.
 
-Use pytest assertions and fixtures for new tests. Use parameterisation for
-independent cases and subtests for checks that share an expensive setup.
+## Dependency lock
 
-## Script locks
-
-Commit each inline script's adjacent `.py.lock` file. After reviewing an
-upgrade, regenerate its lock from the repository root, for example
-
-```sh
-uv lock --no-config --no-build --script plugins/python-update-clanker/bin/list_candidates.py --upgrade-package packaging
-```
-
-Check the lock diff and run the CI entry point checks. Keep the lock beside the
-script when copying a plugin. A missing or stale lock or unavailable compatible
-wheel should stop the command. Do not retry without the checks. The flags on
-`uv run` apply to the plugin's tooling. The helpers run separate uv commands
-in the consuming project to honour its configuration.
+Keep runtime pins and the optional dev and changelog groups in the plugin
+project. Update the pin, run `uv lock --project plugins/python-update-clanker --no-build`
+and review all lock changes. Ship the lock with the plugin. Stop on missing
+wheels or lock errors. Keep the consuming project's uv settings in effect
+for all operations on its dependencies.

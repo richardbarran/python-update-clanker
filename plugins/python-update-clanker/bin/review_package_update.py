@@ -1,7 +1,3 @@
-# /// script
-# requires-python = ">=3.10"
-# dependencies = ["markdown-it-py", "packaging>=24.2", "tomlkit"]
-# ///
 """Review one published upgrade against a uv project."""
 
 from __future__ import annotations

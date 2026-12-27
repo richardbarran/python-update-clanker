@@ -30,7 +30,7 @@ and lockfile. Identify the uv project root. If the intended scope remains
 unclear, report `needs_review` and explain what to check.
 
 From the target project root, run
-`uv run --no-config --locked --no-build --script /absolute/path/to/bin/review_package_update.py PACKAGE [TARGET]` using
+`uv run --isolated --no-config --locked --no-build --project /absolute/path/to /absolute/path/to/bin/review_package_update.py PACKAGE [TARGET]` using
 the plugin's `bin` directory, two levels above this skill directory. Forward
 `--max-update` with `next-compatible` when supplied. Every mode looks up uv pins
 across all dependency groups and extras. If uv reports a conflict between

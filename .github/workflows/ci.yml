@@ -7,6 +7,9 @@ on:
 permissions:
   contents: read
 
+env:
+  PLUGIN: plugins/python-update-clanker
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -14,22 +17,15 @@ jobs:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v7
 
-      - name: Check Python code
-        run: uvx ruff@0.17.8 check plugins/python-update-clanker/bin tests
-
-      - name: Check Python formatting
-        run: uvx ruff@0.17.8 format --check plugins/python-update-clanker/bin tests
-
-  typecheck:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: astral-sh/setup-uv@v7
+      - name: Check Python code and formatting
+        run: |
+          uv run --project "$PLUGIN" --locked --no-build --group dev ruff check --config "$PLUGIN/pyproject.toml" "$PLUGIN/bin" tests
+          uv run --project "$PLUGIN" --locked --no-build --group dev ruff format --check --config "$PLUGIN/pyproject.toml" "$PLUGIN/bin" tests
 
       - name: Check plugin types
         run: |
-          uv run --no-project --python 3.10 --with-requirements requirements-typecheck.txt \
-            python -m mypy plugins/python-update-clanker/bin
+          uv run --project "$PLUGIN" --locked --no-build --python 3.10 --group dev --group changelog \
+            python -m mypy --config-file "$PLUGIN/pyproject.toml" "$PLUGIN/bin"
 
   test:
     runs-on: ubuntu-latest
@@ -47,25 +43,17 @@ jobs:
         with:
           version: ${{ matrix.uv }}
 
-      - name: Check shipped script locks and entry points
-        working-directory: plugins/python-update-clanker/bin
+      - name: Check plugin lock and entry points
         run: |
-          for script in *.py; do
-            if grep -q '^# /// script$' "$script"; then
-              uv lock --no-config --no-build --check --script "$script"
-            fi
-          done
+          uv lock --project "$PLUGIN" --check --no-build
           for script in list_candidates review_package_update check_companion_changes update_dependencies; do
-            uv run --no-config --locked --no-build --python "${{ matrix.python }}" --script "$script.py" --help
+            uv run --isolated --no-config --locked --no-build --project "$PLUGIN" --python "${{ matrix.python }}" \
+              "$PLUGIN/bin/$script.py" --help
           done
-          uv run --no-config --locked --no-build --python "${{ matrix.python == '3.10' && '3.10' || '3.11' }}" \
-            --script changelog_documents.py --check-import
+          uv run --isolated --no-config --locked --no-build --project "$PLUGIN" --only-group changelog \
+            --python "${{ matrix.python == '3.10' && '3.10' || '3.11' }}" "$PLUGIN/bin/changelog_documents.py" --check-import
 
       - name: Run tests
         run: |
-          uv run --no-project --python "${{ matrix.python }}" \
-            --with pytest==9.2.0 --with jsonschema \
-            --with markdown-it-py \
-            --with "packaging>=26.4" \
-            --with tomlkit \
-            python -m pytest -v
+          uv run --project "$PLUGIN" --locked --no-build --group dev --python "${{ matrix.python }}" \
+            python -m pytest -c "$PLUGIN/pyproject.toml" tests -v
