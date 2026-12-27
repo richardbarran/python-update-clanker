@@ -2,18 +2,17 @@
 
 import json
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 from python_update_clanker import update_dependencies as cli
+from python_update_clanker.cli import main
 
 
 @pytest.fixture
-def invoke(monkeypatch, capsys):
+def invoke(capsys):
     def call(*args, code=0):
-        monkeypatch.setattr(sys, 'argv', ['update_dependencies.py', *args])
-        status = cli.main()
+        status = main(args)
         result = json.loads(capsys.readouterr().out)
         assert status == code, result
         return result

@@ -1,6 +1,8 @@
-"""Run the list_candidates command in the plugin environment."""
+"""Forward the original script arguments to the unified CLI."""
 
-from python_update_clanker.list_candidates import main
+import sys
+
+from python_update_clanker.cli import main
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    raise SystemExit(main(['list', *sys.argv[1:]]))

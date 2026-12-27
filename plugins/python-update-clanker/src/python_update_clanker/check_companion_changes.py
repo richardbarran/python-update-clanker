@@ -166,15 +166,8 @@ def check(name: str, baseline: Path, proposed: Path, review: Path) -> list[dict[
     return changes
 
 
-def main() -> int:
+def execute(args: argparse.Namespace) -> int:
     """Report companion eligibility without applying the upgrade."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('package')
-    parser.add_argument('--baseline', type=Path, required=True)
-    parser.add_argument('--proposed', type=Path, required=True)
-    parser.add_argument('--review', type=Path, required=True)
-    parser.add_argument('--json', action='store_true')
-    args = parser.parse_args()
     name = args.package
     changes = []
     try:
@@ -188,7 +181,3 @@ def main() -> int:
     result = dict(schema_version='1.0', eligible=bool(changes), package=name, changes=changes, reason=reason)
     print(json.dumps(result, indent=2) if args.json else reason)
     return 0 if changes else 1
-
-
-if __name__ == '__main__':
-    raise SystemExit(main())

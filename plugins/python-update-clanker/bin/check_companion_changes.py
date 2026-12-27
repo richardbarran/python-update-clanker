@@ -1,6 +1,8 @@
-"""Run the check_companion_changes command in the plugin environment."""
+"""Forward the original script arguments to the unified CLI."""
 
-from python_update_clanker.check_companion_changes import main
+import sys
+
+from python_update_clanker.cli import main
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    raise SystemExit(main(['check-companions', *sys.argv[1:]]))

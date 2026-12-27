@@ -9,6 +9,9 @@ dependencies = [
     "tomlkit==0.15.3",
 ]
 
+[project.scripts]
+dependency-update = "python_update_clanker.cli:main"
+
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]
 build-backend = "uv_build"

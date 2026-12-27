@@ -1,6 +1,6 @@
-"""Run the update_dependencies command in the plugin environment."""
+"""Forward the original script arguments to the unified CLI."""
 
-from python_update_clanker.update_dependencies import main
+from python_update_clanker.cli import main
 
 if __name__ == '__main__':
     raise SystemExit(main())

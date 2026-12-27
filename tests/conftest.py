@@ -5,11 +5,11 @@ import json
 import subprocess
 import sys
 from contextlib import redirect_stdout
-from unittest import mock
 from zipfile import ZipFile
 
 import pytest
 from python_update_clanker import review_package_update as reviewer
+from python_update_clanker.cli import main
 
 
 class OfflineProject:
@@ -80,8 +80,8 @@ class OfflineProject:
         """Run the CLI and check that it leaves the target project untouched."""
         before = self.snapshot()
         output = io.StringIO()
-        with mock.patch.object(sys, 'argv', ['review', *args]), redirect_stdout(output):
-            result = reviewer.main()
+        with redirect_stdout(output):
+            result = main(['review', *args])
         assert result == code, output.getvalue()
         assert self.snapshot() == before
         return json.loads(output.getvalue())

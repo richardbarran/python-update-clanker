@@ -351,25 +351,8 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     return result
 
 
-def main() -> int:
+def execute(args: argparse.Namespace) -> int:
     """Print a JSON preview by default and write only for an explicit approval."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    commands = parser.add_subparsers(dest='command', required=True)
-    commands.add_parser('baseline')
-    batch = commands.add_parser('batch')
-    batch.add_argument('--baseline', required=True)
-    batch.add_argument('--approve')
-    batch.set_defaults(auto_accept=None)
-    direct = commands.add_parser('direct')
-    direct.add_argument('package')
-    direct.add_argument('target')
-    direct.add_argument('--review', type=Path, required=True)
-    direct.add_argument('--baseline', required=True)
-    direct.add_argument('--allow-companions', action='store_true')
-    consent = direct.add_mutually_exclusive_group()
-    consent.add_argument('--approve')
-    consent.add_argument('--auto-accept')
-    args = parser.parse_args()
     try:
         result = run(args)
     except (
@@ -385,7 +368,3 @@ def main() -> int:
         return 1
     print(json.dumps(result, indent=2))
     return 0
-
-
-if __name__ == '__main__':
-    raise SystemExit(main())

@@ -229,14 +229,8 @@ def markdown(report: dict[str, Any]) -> None:
         )
 
 
-def main() -> int:
+def execute(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     """List candidates and signal conflicts or technical errors."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--mode', choices=['bump', 'latest'], default='bump')
-    parser.add_argument('--json', action='store_true', help='Emit JSON instead of Markdown')
-    # Keep accepting --uv for existing callers.
-    parser.add_argument('--uv', action='store_true', help=argparse.SUPPRESS)
-    args = parser.parse_args()
     try:
         results = list(candidates(args))
     except (ValueError, OverflowError, OSError, subprocess.SubprocessError, tomlkit.exceptions.TOMLKitError) as error:
@@ -247,7 +241,3 @@ def main() -> int:
     else:
         markdown(report)
     return int(any(row['status'] in ('technical_error', 'conflict') for row in results))
-
-
-if __name__ == '__main__':
-    raise SystemExit(main())

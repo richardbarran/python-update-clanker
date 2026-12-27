@@ -3,7 +3,6 @@
 import io
 import json
 import subprocess
-import sys
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,6 +13,7 @@ from jsonschema import Draft202012Validator
 from packaging.version import Version
 from python_update_clanker import list_candidates as cli
 from python_update_clanker import review_package_update as helper
+from python_update_clanker.cli import main
 
 schema = json.loads(
     (Path(__file__).resolve().parents[1] / 'plugins/python-update-clanker' / 'schemas/list-candidates.json').read_text()
@@ -31,8 +31,8 @@ class TestCandidates:
         monkeypatch.setattr(helper, 'published_releases', self.lookup)
 
     def run_cli(self, *args, code=0):
-        with mock.patch.object(sys, 'argv', ['list_candidates.py', *args]), redirect_stdout(io.StringIO()) as output:
-            assert cli.main() == code
+        with redirect_stdout(io.StringIO()) as output:
+            assert main(['list', *args]) == code
         if '--json' not in args:
             return output.getvalue()
         report = json.loads(output.getvalue())

@@ -46,6 +46,7 @@ jobs:
       - name: Check plugin lock and entry points
         run: |
           uv lock --project "$PLUGIN" --check --no-build
+          uv run --isolated --no-config --locked --no-build --project "$PLUGIN" --python "${{ matrix.python }}" dependency-update --help
           for script in list_candidates review_package_update check_companion_changes update_dependencies; do
             uv run --isolated --no-config --locked --no-build --project "$PLUGIN" --python "${{ matrix.python }}" \
               "$PLUGIN/bin/$script.py" --help

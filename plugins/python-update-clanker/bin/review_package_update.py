@@ -1,6 +1,8 @@
-"""Run the review_package_update command in the plugin environment."""
+"""Forward the original script arguments to the unified CLI."""
 
-from python_update_clanker.review_package_update import main
+import sys
+
+from python_update_clanker.cli import main
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    raise SystemExit(main(['review', *sys.argv[1:]]))

@@ -3,14 +3,13 @@
 import io
 import json
 import subprocess
-import sys
 from contextlib import redirect_stdout
 from pathlib import Path
-from unittest import mock
 
 import pytest
 from jsonschema import Draft202012Validator
 from python_update_clanker import check_companion_changes as cli
+from python_update_clanker.cli import main
 
 schema = json.loads((cli.SCHEMAS / 'check-companion-changes.json').read_text())
 Draft202012Validator.check_schema(schema)
@@ -68,7 +67,7 @@ wheels = [{{ url = "https://files.pythonhosted.org/binary-{version}.whl" }}]
         self.offline.write({'review.json': json.dumps(self.assessment)})
         before = self.offline.snapshot()
         args = [
-            'check',
+            'check-companions',
             package,
             '--baseline',
             'baseline.lock',
@@ -78,8 +77,8 @@ wheels = [{{ url = "https://files.pythonhosted.org/binary-{version}.whl" }}]
             'review.json',
             '--json',
         ]
-        with mock.patch.object(sys, 'argv', args), redirect_stdout(io.StringIO()) as output:
-            code = cli.main()
+        with redirect_stdout(io.StringIO()) as output:
+            code = main(args)
         result = json.loads(output.getvalue())
         validator.validate(result)
         assert self.offline.snapshot() == before

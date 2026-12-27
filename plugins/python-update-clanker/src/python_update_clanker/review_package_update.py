@@ -7,7 +7,6 @@ import json
 import re
 import shutil
 import subprocess
-import sys
 from http.client import HTTPException, IncompleteRead
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -371,20 +370,8 @@ def review(
     return report
 
 
-def main() -> int:
+def execute(args: argparse.Namespace) -> int:
     """Emit a review as JSON and signal unverified or invalid requests."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('package', type=lambda name: canonicalize_name(name, validate=True))
-    parser.add_argument(
-        'target',
-        nargs='?',
-        type=target_version,
-        help="'bump', 'next-compatible', an exact newer version, or omit for the latest compatible release",
-    )
-    parser.add_argument('--max-update', choices=('patch', 'minor'), help='Version ceiling for next-compatible')
-    args = parser.parse_args()
-    if args.max_update and args.target != 'next-compatible':
-        parser.error('--max-update requires next-compatible')
     try:
         report = review(args.package, args.target, args.max_update)
     except (ValueError, OSError, HTTPException, subprocess.SubprocessError) as error:
@@ -392,7 +379,3 @@ def main() -> int:
         return 1
     print(json.dumps(report, indent=2))
     return int(report.get('status') in ('invalid_target', 'unverified'))
-
-
-if __name__ == '__main__':
-    sys.exit(main())
