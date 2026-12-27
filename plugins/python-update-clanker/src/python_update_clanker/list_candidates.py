@@ -17,14 +17,9 @@ from packaging.utils import canonicalize_name
 from packaging.version import Version
 
 from python_update_clanker import review_package_update as reviewer
-from python_update_clanker.review_package_update import (
-    parsed_line,
-    probe_environment,
-    stable_upgrades,
-    without_comment,
-)
-from python_update_clanker.uv_commands import uv_output
+from python_update_clanker.review_package_update import stable_upgrades
 from python_update_clanker.uv_cutoffs import Cutoffs
+from python_update_clanker.uv_export import locked_environment
 from python_update_clanker.uv_pins import direct_groups, pinned_project, update_type, within_limit
 
 
@@ -41,63 +36,33 @@ class Candidate(TypedDict, total=False):
     status: str
 
 
-def uv_files(project: dict[str, Any]) -> tuple[list[tuple[str, bool]], list[str]]:
-    """Read direct declarations and export the current uv lock."""
+def direct_inputs(project: dict[str, Any]) -> list[tuple[str, bool]]:
+    """Collect direct declarations and uv constraints."""
     metadata = project.get('project', {})
     settings = project.get('tool', {}).get('uv', {})
     if 'workspace' in settings or 'dependencies' in metadata.get('dynamic', []):
         raise ValueError('Workspace or dynamic dependency discovery is unsupported.')
     declarations = [(line, False) for _, group in direct_groups(project) for line in group if isinstance(line, str)]
     declarations.extend((line, True) for line in settings.get('constraint-dependencies', []))
-    exported = uv_output(
-        'export',
-        '--locked',
-        '--no-build',
-        '--offline',
-        '--all-groups',
-        '--all-extras',
-        '--no-hashes',
-        '--no-header',
-        '--no-annotate',
-        '--no-emit-project',
-        '--format',
-        'requirements-txt',
-    )
-    return declarations, exported.splitlines()
+    return declarations
 
 
 def discover(project: dict[str, Any]) -> Iterator[tuple[str, list[Requirement], Version | None]]:
     """Match active direct declarations to the selected interpreter's uv pins."""
-    inputs, lines = uv_files(project)
-    environment = probe_environment(uv_output('python', 'find', '--no-python-downloads'))
+    inputs = direct_inputs(project)
+    lock = locked_environment(offline=True)
     direct: set[str] = set()
     active: dict[str, list[Requirement]] = defaultdict(list)
     for line, constraint in inputs:
         requirement = Requirement(line)
-        if requirement.marker and not requirement.marker.evaluate(environment):
+        if requirement.marker and not requirement.marker.evaluate(lock.markers):
             continue
         name = canonicalize_name(requirement.name)
         active[name].append(requirement)
         if not constraint:
             direct.add(name)
-    pins: dict[str, Version | None] = {}
-    for line in lines:
-        pin = parsed_line(without_comment(line))
-        if not pin or (pin.marker and not pin.marker.evaluate(environment)):
-            continue
-        name = canonicalize_name(pin.name)
-        if name not in direct:
-            continue
-        version = None
-        if len(pin.specifier) == 1:
-            spec = next(iter(pin.specifier))
-            if spec.operator == '==' and '*' not in spec.version:
-                version = Version(spec.version)
-        if name in pins and pins[name] != version:
-            raise ValueError(f'Conflicting active pins for {name} in uv.lock.')
-        pins[name] = version
     for package in sorted(direct):
-        yield package, active[package], pins.get(package)
+        yield package, active[package], lock.registry_version(package)
 
 
 def first_upload(

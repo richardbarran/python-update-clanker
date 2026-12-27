@@ -112,7 +112,7 @@ dev-dependencies = ["tool===1"]
 """
             }
         )
-        with mock.patch.object(reviewer, 'locked_project') as resolve:
+        with mock.patch.object(reviewer, 'locked_environment') as resolve:
             report = self.offline.review('alpha', '2.0', code=1)
         resolve.assert_not_called()
         assert report['status'] == 'unverified'

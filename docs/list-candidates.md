@@ -18,8 +18,8 @@ the review skill for compatibility and release notes.
 ## Scope
 
 - For uv, the script reads project dependencies, extras and dependency groups
-  and runs an offline `uv export --locked --no-build`. Workspaces and dynamic dependencies
-  are unsupported.
+  and runs an offline `uv export --locked --no-build --format pylock.toml`. Workspaces and dynamic dependencies
+  are unsupported. The export stays in memory. Local paths and direct URLs do not count as registry pins.
 - Markers are evaluated for the selected interpreter and current platform.
   Only direct dependencies appear in the report. Resolver constraints can
   restrict these packages without adding new ones. Conflicting declarations

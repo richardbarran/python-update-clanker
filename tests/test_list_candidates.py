@@ -41,7 +41,7 @@ class TestCandidates:
 
     def test_range_stops_listing_before_export(self):
         self.offline.write({'pyproject.toml': '[project]\ndependencies = ["alpha==1", "beta>=1"]'})
-        with mock.patch.object(cli, 'uv_output') as uv, redirect_stderr(io.StringIO()) as errors:
+        with mock.patch.object(cli, 'locked_environment') as uv, redirect_stderr(io.StringIO()) as errors:
             with pytest.raises(SystemExit) as failure:
                 self.run_cli('--uv', '--json')
         assert failure.value.code == 2
@@ -138,7 +138,7 @@ class TestCandidates:
     def test_conflicting_constraint_and_inactive_marker(self):
         inputs = [('alpha==1.0', False), ('alpha>=2', True), ("beta==1.0; python_version < '2'", False)]
         self.offline.lock('alpha==1.0')
-        with mock.patch.object(cli, 'uv_files', return_value=(inputs, ['alpha==1.0', 'beta==1.0'])):
+        with mock.patch.object(cli, 'direct_inputs', return_value=inputs):
             (row,) = self.run_cli('--json', code=1)
         assert row['status'] == 'conflict'
         self.lookup.assert_not_called()

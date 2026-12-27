@@ -10,11 +10,11 @@ import subprocess
 from http.client import HTTPException, IncompleteRead
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Iterable, TypedDict, cast
+from typing import Iterable, TypedDict
 from urllib.request import Request, urlopen
 
 import tomlkit
-from packaging.requirements import InvalidRequirement, Requirement
+from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
 from packaging.utils import (
     InvalidSdistFilename,
@@ -27,7 +27,8 @@ from packaging.version import InvalidVersion, Version
 from tomlkit.toml_document import TOMLDocument
 
 from python_update_clanker.release_notes import Note, release_notes
-from python_update_clanker.uv_commands import run_uv, uv_output
+from python_update_clanker.uv_commands import run_uv
+from python_update_clanker.uv_export import locked_environment
 from python_update_clanker.uv_pins import direct_groups, pinned_project, within_limit
 
 Uploads = dict[Version, list[str | None]]
@@ -57,40 +58,6 @@ class Review(TypedDict, total=False):
     skipped: dict[str, str]
     target_version: str
     compatibility: Compatibility
-
-
-ENVIRONMENT_PROBE = """
-import json
-import os
-import platform
-import sys
-
-implementation = sys.implementation.version
-implementation_version = ".".join(map(str, implementation[:3]))
-if implementation.releaselevel != "final":
-    implementation_version += implementation.releaselevel[0] + str(implementation.serial)
-print(json.dumps({
-    "implementation_name": sys.implementation.name,
-    "implementation_version": implementation_version,
-    "os_name": os.name,
-    "sys_platform": sys.platform,
-    "platform_machine": platform.machine(),
-    "platform_release": platform.release(),
-    "platform_system": platform.system(),
-    "platform_version": platform.version(),
-    "platform_python_implementation": platform.python_implementation(),
-    "python_full_version": platform.python_version(),
-    "python_version": ".".join(map(str, sys.version_info[:2])),
-}))
-"""
-
-
-def parsed_line(line: str) -> Requirement | None:
-    """Parse a requirement or skip non-requirement export lines."""
-    try:
-        return Requirement(line)
-    except InvalidRequirement:
-        return None  # uv also emits editable paths and index directives.
 
 
 def published_releases(name: str) -> Uploads:
@@ -145,18 +112,6 @@ def target_version(value: str) -> Version | str:
         return Version(value)
     except InvalidVersion as error:
         raise argparse.ArgumentTypeError("expected 'bump', 'next-compatible', or a PEP 440 version") from error
-
-
-def probe_environment(python: str) -> dict[str, str]:
-    """Read marker values from the target interpreter."""
-    result = subprocess.run(
-        [python, '-c', ENVIRONMENT_PROBE],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=20,
-    )
-    return cast(dict[str, str], json.loads(result.stdout))
 
 
 def failed_resolution(resolved: subprocess.CompletedProcess[str], relaxed: list[str]) -> Compatibility:
@@ -253,47 +208,6 @@ def check_candidate(name: str, version: Version, python: str) -> Compatibility:
     return successful_resolution(changes, relaxed)
 
 
-def locked_project(name: str) -> tuple[Version, str, dict[str, str]]:
-    """Return the version in uv.lock with the interpreter and environment it applies to."""
-    python = uv_output('python', 'find', '--no-python-downloads')
-    try:
-        exported = uv_output(
-            'export',
-            '--locked',
-            '--all-groups',
-            '--all-extras',
-            '--format',
-            'requirements-txt',
-            '--no-hashes',
-            '--no-header',
-            '--no-annotate',
-            '--no-emit-project',
-        )
-    except ValueError as error:
-        raise ValueError(
-            f'uv could not export the locked dependencies across all groups and extras: {error}'
-        ) from error
-    environment = probe_environment(python)
-    matches = []
-    for line in exported.splitlines():
-        requirement = parsed_line(line)
-        if (
-            requirement
-            and canonicalize_name(requirement.name) == name
-            and (requirement.marker is None or requirement.marker.evaluate(environment))
-        ):
-            matches.append(requirement)
-    versions = {spec.version for requirement in matches for spec in requirement.specifier if spec.operator == '=='}
-    if len(versions) != 1 or any(requirement.url for requirement in matches):
-        raise ValueError(f'No unique registry version of {name} is locked for this environment.')
-    return Version(versions.pop()), python, environment
-
-
-def without_comment(line: str) -> str:
-    """Strip a trailing requirement comment while preserving URL fragments."""
-    return re.sub(r'(^|\s+)#.*', '', line).strip()
-
-
 def review(
     name: str,
     target: Version | str | None = None,
@@ -306,12 +220,15 @@ def review(
     configured = limits.get(name)
     if configured == 'patch' or max_update is None:
         max_update = configured
-    installed, python, environment = locked_project(name)
+    lock = locked_environment()
+    installed = lock.registry_version(name)
+    if installed is None:
+        raise ValueError(f'No unique registry version of {name} is locked for this environment.')
     report: Review = {
         'package': name,
         'locked_version': str(installed),
-        'python': environment['python_full_version'],
-        'platform': environment['sys_platform'],
+        'python': lock.markers['python_full_version'],
+        'platform': lock.markers['sys_platform'],
         'releases': {},
     }
     if isinstance(target, Version) and not within_limit(installed, target, max_update):
@@ -343,7 +260,7 @@ def review(
 
     deferred: Review | None = None
     for version in candidates:
-        compatibility = check_candidate(name, version, python)
+        compatibility = check_candidate(name, version, lock.python)
         status = compatibility['status']
         if status == 'cooldown':
             reason = compatibility['reason']

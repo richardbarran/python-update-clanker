@@ -63,6 +63,8 @@ installing the candidate into the project environment.
 
 - For uv, the resolver checks the lock across the declared Python range.
   Every mode checks the locked versions across all dependency groups and extras.
+  The reader uses the same in-memory `pylock.toml` export as candidate discovery.
+  It evaluates markers for the consuming interpreter and requires one active registry pin.
   If uv cannot export them together, the review reports a technical error
   with the uv diagnostic.
 - In uv projects every review temporarily relaxes the requested direct pin.
