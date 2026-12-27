@@ -109,6 +109,7 @@ Start from an existing report. The skill traces the causes, proposes a reviewabl
 ## Install the plugin
 
 Applying rewrites requires Git, Python 3.9 or later, and `pipx` on PATH in the environment where the agent runs.
+For repeatable rewrites, see [using reviewed wheels with pipx](docs/pipx-reproducibility.md).
 
 ### Codex
 
