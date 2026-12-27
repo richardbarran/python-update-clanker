@@ -9,7 +9,7 @@ from unittest import mock
 from zipfile import ZipFile
 
 import pytest
-import review_package_update as reviewer
+from python_update_clanker import review_package_update as reviewer
 
 
 class OfflineProject:

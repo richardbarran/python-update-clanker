@@ -9,13 +9,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-import list_candidates as cli
 import pytest
-import review_package_update as helper
 from jsonschema import Draft202012Validator
 from packaging.version import Version
+from python_update_clanker import list_candidates as cli
+from python_update_clanker import review_package_update as helper
 
-schema = json.loads((Path(helper.__file__).parents[1] / 'schemas/list-candidates.json').read_text())
+schema = json.loads(
+    (Path(__file__).resolve().parents[1] / 'plugins/python-update-clanker' / 'schemas/list-candidates.json').read_text()
+)
 Draft202012Validator.check_schema(schema)
 validator = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
 

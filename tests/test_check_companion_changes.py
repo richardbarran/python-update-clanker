@@ -8,9 +8,9 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-import check_companion_changes as cli
 import pytest
 from jsonschema import Draft202012Validator
+from python_update_clanker import check_companion_changes as cli
 
 schema = json.loads((cli.SCHEMAS / 'check-companion-changes.json').read_text())
 Draft202012Validator.check_schema(schema)

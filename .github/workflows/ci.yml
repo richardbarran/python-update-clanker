@@ -19,13 +19,13 @@ jobs:
 
       - name: Check Python code and formatting
         run: |
-          uv run --project "$PLUGIN" --locked --no-build --group dev ruff check --config "$PLUGIN/pyproject.toml" "$PLUGIN/bin" tests
-          uv run --project "$PLUGIN" --locked --no-build --group dev ruff format --check --config "$PLUGIN/pyproject.toml" "$PLUGIN/bin" tests
+          uv run --project "$PLUGIN" --locked --no-build --group dev ruff check --config "$PLUGIN/pyproject.toml" "$PLUGIN/bin" "$PLUGIN/src" tests
+          uv run --project "$PLUGIN" --locked --no-build --group dev ruff format --check --config "$PLUGIN/pyproject.toml" "$PLUGIN/bin" "$PLUGIN/src" tests
 
       - name: Check plugin types
         run: |
           uv run --project "$PLUGIN" --locked --no-build --python 3.10 --group dev --group changelog \
-            python -m mypy --config-file "$PLUGIN/pyproject.toml" "$PLUGIN/bin"
+            python -m mypy --config-file "$PLUGIN/pyproject.toml" "$PLUGIN/bin" "$PLUGIN/src"
 
   test:
     runs-on: ubuntu-latest

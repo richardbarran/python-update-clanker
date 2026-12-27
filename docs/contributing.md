@@ -22,8 +22,8 @@ shared project configuration and lock so both ship with marketplace installs.
 
 ```sh
 plugin=plugins/python-update-clanker
-uv run --project "$plugin" --locked --no-build --group dev ruff check --config "$plugin/pyproject.toml" "$plugin/bin" tests
-uv run --project "$plugin" --locked --no-build --group dev ruff format --check --config "$plugin/pyproject.toml" "$plugin/bin" tests
+uv run --project "$plugin" --locked --no-build --group dev ruff check --config "$plugin/pyproject.toml" "$plugin/bin" "$plugin/src" tests
+uv run --project "$plugin" --locked --no-build --group dev ruff format --check --config "$plugin/pyproject.toml" "$plugin/bin" "$plugin/src" tests
 ```
 
 Use Python 3.10-compatible type hints on all plugin functions and methods.
@@ -42,7 +42,7 @@ Run mypy with the optional changelog group on Python 3.10.
 ```sh
 plugin=plugins/python-update-clanker
 uv run --project "$plugin" --locked --no-build --python 3.10 --group dev --group changelog \
-  python -m mypy --config-file "$plugin/pyproject.toml" "$plugin/bin"
+  python -m mypy --config-file "$plugin/pyproject.toml" "$plugin/bin" "$plugin/src"
 ```
 
 ## Validation

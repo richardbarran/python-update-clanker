@@ -12,9 +12,9 @@ from urllib.error import HTTPError
 from zipfile import ZipFile
 
 import pytest
-import release_notes
-import review_package_update as reviewer
-from list_candidates import first_upload
+from python_update_clanker import release_notes
+from python_update_clanker import review_package_update as reviewer
+from python_update_clanker.list_candidates import first_upload
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'plugins/python-update-clanker/bin/review_package_update.py'
 

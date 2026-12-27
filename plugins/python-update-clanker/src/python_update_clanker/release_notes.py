@@ -11,7 +11,7 @@ import zlib
 from datetime import datetime, timezone
 from http.client import HTTPException
 from io import BytesIO
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 from typing import IO
 from urllib.error import HTTPError
 from urllib.parse import quote, urlsplit
@@ -20,7 +20,9 @@ from zipfile import BadZipFile, ZipFile
 
 from markdown_it import MarkdownIt
 from packaging.version import InvalidVersion, Version
-from uv_commands import uv_output
+
+from python_update_clanker import PLUGIN_ROOT
+from python_update_clanker.uv_commands import uv_output
 
 Note = dict[str, str]
 Notes = dict[str, Note]
@@ -300,12 +302,12 @@ def release_notes(name: str, versions: list[Version]) -> Notes:
                 '--locked',
                 '--no-build',
                 '--project',
-                str(Path(__file__).resolve().parents[1]),
+                str(PLUGIN_ROOT),
                 '--only-group',
                 'changelog',
                 '--python',
                 '>=3.10,<3.12',
-                str(Path(__file__).with_name('changelog_documents.py')),
+                str(PLUGIN_ROOT / 'bin/changelog_documents.py'),
                 name,
                 env=env,
             )

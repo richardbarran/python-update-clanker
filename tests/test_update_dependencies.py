@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
-import update_dependencies as cli
+from python_update_clanker import update_dependencies as cli
 
 
 @pytest.fixture

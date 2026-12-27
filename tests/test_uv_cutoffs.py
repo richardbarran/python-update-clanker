@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from uv_cutoffs import Cutoffs
+from python_update_clanker.uv_cutoffs import Cutoffs
 
 NOW = datetime(2026, 12, 25, tzinfo=timezone.utc)
 

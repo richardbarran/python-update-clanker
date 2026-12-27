@@ -782,7 +782,7 @@ wheels = [
 [[package]]
 name = "python-update-clanker"
 version = "0.4.7"
-source = { virtual = "." }
+source = { editable = "." }
 default-groups = []
 dependencies = [
     { name = "jsonschema" },
