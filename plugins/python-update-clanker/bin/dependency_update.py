@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -14,7 +15,9 @@ def main() -> int:
         'uv',
         'run',
         '--isolated',
-        '--no-config',
+        # Override UV_CONFIG_FILE for this invocation only. Nested app commands inherit it.
+        '--config-file',
+        os.devnull,
         '--locked',
         '--no-build',
         '--no-python-downloads',

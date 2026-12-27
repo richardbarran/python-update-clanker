@@ -23,3 +23,14 @@ def test_runtime_project_matches_plugin_versions():
     for platform in ['.claude-plugin', '.codex-plugin']:
         manifest = json.loads((PLUGIN / platform / 'plugin.json').read_text())
         assert project['version'] == manifest['version']
+
+
+def test_dependency_skills_use_the_packaged_launcher():
+    assert (PLUGIN / 'bin/dependency_update.py').is_file()
+    for skill, commands in [
+        ('update-dependencies', ['baseline', 'list', 'direct', 'batch']),
+        ('review-package-update', ['review', 'check-companions']),
+    ]:
+        instructions = (PLUGIN / 'skills' / skill / 'SKILL.md').read_text()
+        for command in commands:
+            assert f'python3 "$plugin/bin/dependency_update.py" {command}' in instructions

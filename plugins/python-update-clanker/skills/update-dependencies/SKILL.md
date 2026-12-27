@@ -22,7 +22,7 @@ Keep assessments in a private temporary directory outside the project too.
 Run the following command and save its JSON `baseline` value. It validates exact pins and runs `uv lock --check`.
 
 ```sh
-uv run --isolated --no-config --locked --no-build --project "$plugin" "$plugin/bin/update_dependencies.py" baseline
+python3 "$plugin/bin/dependency_update.py" baseline
 ```
 
 Stop on failure and relay the diagnostic. Do not repair the baseline or convert ranges automatically.
@@ -39,7 +39,7 @@ Without explicit consent for both, leave companion proposals for manual approval
 
 ## Discover and review
 
-Run `uv run --isolated --no-config --locked --no-build --project "$plugin" "$plugin/bin/list_candidates.py" --json`.
+Run `python3 "$plugin/bin/dependency_update.py" list --json`.
 Read the [candidate schema](../../schemas/list-candidates.json). Stop on invalid output or project errors.
 Exit 1 can include usable rows. Report conflicts, unsupported packages and technical errors.
 Skip current packages. Queue each `candidate` or `cooldown` name once, even when `within_constraints` is false.
@@ -61,7 +61,7 @@ Never apply a blocked upgrade. Report the highest version reached and why a repe
 For a valid proposal use the reviewed name, version and baseline from this turn.
 
 ```sh
-uv run --isolated --no-config --locked --no-build --project "$plugin" "$plugin/bin/update_dependencies.py" direct "$package" "$target" \
+python3 "$plugin/bin/dependency_update.py" direct "$package" "$target" \
   --review "$review" --baseline "$baseline"
 ```
 
@@ -91,7 +91,7 @@ Continue repeat-mode reviews for that package manually after approval. Finish th
 Take a new baseline and run the following command once for the whole application.
 
 ```sh
-uv run --isolated --no-config --locked --no-build --project "$plugin" "$plugin/bin/update_dependencies.py" batch --baseline "$baseline"
+python3 "$plugin/bin/dependency_update.py" batch --baseline "$baseline"
 ```
 
 Skip an unchanged batch. Report a blocked batch and preserve the direct upgrades.

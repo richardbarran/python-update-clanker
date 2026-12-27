@@ -3,11 +3,11 @@
 For uv applications, dependency checks require [exact pins for all direct dependencies](exact-pins.md).
 
 Run the script from the target project root with uv. It prints Markdown by default.
-Use the absolute path to the plugin's bin directory.
+Set `plugin` to the absolute plugin root containing `bin/` and `uv.lock`.
 
 ```sh
-uv run --isolated --no-config --locked --no-build --project /path/to /path/to/bin/list_candidates.py
-uv run --isolated --no-config --locked --no-build --project /path/to /path/to/bin/list_candidates.py --mode latest --json
+python3 "$plugin/bin/dependency_update.py" list
+python3 "$plugin/bin/dependency_update.py" list --mode latest --json
 ```
 
 The script queries public PyPI for package names. Use it with public dependencies.

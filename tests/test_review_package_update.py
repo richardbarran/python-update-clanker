@@ -16,7 +16,7 @@ from python_update_clanker import release_notes
 from python_update_clanker import review_package_update as reviewer
 from python_update_clanker.list_candidates import first_upload
 
-SCRIPT = Path(__file__).resolve().parents[1] / 'plugins/python-update-clanker/bin/review_package_update.py'
+DOCUMENTS = Path(__file__).resolve().parents[1] / 'plugins/python-update-clanker/bin/changelog_documents.py'
 
 
 class TestCooldown:
@@ -442,7 +442,7 @@ class TestReleaseNotes:
                 assert entry == {'status': 'found', 'text': 'Fixed.'}
 
     def test_document_callback_records_redirects_and_cleans_up(self):
-        spec = importlib.util.spec_from_file_location('documents', SCRIPT.with_name('changelog_documents.py'))
+        spec = importlib.util.spec_from_file_location('documents', DOCUMENTS)
         documents = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(documents)
         session = mock.Mock(hooks={'response': []})
@@ -619,6 +619,7 @@ class TestReleaseNotes:
 
 def test_changelog_process_does_not_inherit_token(monkeypatch):
     monkeypatch.setenv('CHANGELOGS_GITHUB_API_TOKEN', 'sentinel')
+    monkeypatch.setenv('UV_CONFIG_FILE', '/app/uv.toml')
     monkeypatch.setenv('UV_CACHE_DIR', '/local/cache')
     with mock.patch.object(release_notes, 'uv_output', return_value='{}') as run:
         release_notes.release_notes('alpha', [])
@@ -627,5 +628,6 @@ def test_changelog_process_does_not_inherit_token(monkeypatch):
     )
     env = run.call_args.kwargs['env']
     assert 'CHANGELOGS_GITHUB_API_TOKEN' not in env
+    assert 'UV_CONFIG_FILE' not in env
     assert env['UV_CACHE_DIR'] == '/local/cache'
     assert release_notes.os.environ['CHANGELOGS_GITHUB_API_TOKEN'] == 'sentinel'

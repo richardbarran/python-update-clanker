@@ -47,10 +47,8 @@ jobs:
         run: |
           uv lock --project "$PLUGIN" --check --no-build
           uv run --isolated --no-config --locked --no-build --project "$PLUGIN" --python "${{ matrix.python }}" dependency-update --help
-          python3 "$PLUGIN/bin/dependency_update.py" --help
-          for script in list_candidates review_package_update check_companion_changes update_dependencies; do
-            uv run --isolated --no-config --locked --no-build --project "$PLUGIN" --python "${{ matrix.python }}" \
-              "$PLUGIN/bin/$script.py" --help
+          for command in list review check-companions baseline direct batch; do
+            UV_PYTHON="${{ matrix.python }}" python3 "$PLUGIN/bin/dependency_update.py" "$command" --help
           done
           uv run --isolated --no-config --locked --no-build --project "$PLUGIN" --only-group changelog \
             --python "${{ matrix.python == '3.10' && '3.10' || '3.11' }}" "$PLUGIN/bin/changelog_documents.py" --check-import

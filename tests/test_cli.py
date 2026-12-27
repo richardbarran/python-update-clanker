@@ -1,6 +1,7 @@
 """Public command names and argument validation."""
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -32,19 +33,22 @@ def test_bootstrap_preserves_arguments_project_and_exit_status(tmp_path, monkeyp
     fake_uv.write_text(
         f'#!{sys.executable}\n'
         'from pathlib import Path\n'
-        'import sys, json\n'
-        'print(json.dumps([str(Path.cwd()), sys.argv[1:]]))\n'
+        'import sys, json, os\n'
+        'print(json.dumps([str(Path.cwd()), os.getenv("UV_CONFIG_FILE"), sys.argv[1:]]))\n'
         'sys.exit(7)\n'
     )
     fake_uv.chmod(0o755)
     monkeypatch.setenv('PATH', str(tmp_path))
+    monkeypatch.setenv('UV_CONFIG_FILE', '/app/uv.toml')
     args = ['direct', 'demo', '2', '--review', 'my report.json', '--baseline', 'token']
     result = subprocess.run([sys.executable, bootstrap, *args], cwd=tmp_path, text=True, capture_output=True)
     assert result.returncode == 7, result.stderr
-    cwd, command = json.loads(result.stdout)
+    cwd, config, command = json.loads(result.stdout)
+    assert config == '/app/uv.toml'
+    assert command[command.index('--config-file') + 1] == os.devnull
     assert Path(cwd) == tmp_path.resolve()
     assert command[0] == 'run'
-    assert {'--locked', '--no-build', '--isolated', '--no-config', '--no-python-downloads'} <= set(command)
+    assert {'--locked', '--no-build', '--isolated', '--no-python-downloads'} <= set(command)
     assert command[command.index('--project') + 1] == str(plugin)
     assert command[command.index('dependency-update') + 1 :] == args
 

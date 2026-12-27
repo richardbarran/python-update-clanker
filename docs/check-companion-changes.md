@@ -40,11 +40,11 @@ apply the update.
    handling for independent updates and all other verdicts.
 3. In a disposable copy, change only the requested direct pin to the
    reviewed version and regenerate uv.lock.
-   From the original project root run the following command, substituting
-   the paths to the plugin and the files saved for this proposal.
+   Set `plugin` to the absolute plugin root. From the original project root,
+   run the following command using the files saved for this proposal.
 
 ```sh
-uv run --isolated --no-config --locked --no-build --project /path/to /path/to/bin/check_companion_changes.py psycopg \
+python3 "$plugin/bin/dependency_update.py" check-companions psycopg \
     --baseline /tmp/review/baseline.lock \
     --proposed /tmp/review/scratch/uv.lock \
     --review /tmp/review/assessment.json --json

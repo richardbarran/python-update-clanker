@@ -29,9 +29,9 @@ Check the target project's instructions, dependency documentation, configuration
 and lockfile. Identify the uv project root. If the intended scope remains
 unclear, report `needs_review` and explain what to check.
 
+Set `plugin` to the absolute plugin root, two levels above this skill directory.
 From the target project root, run
-`uv run --isolated --no-config --locked --no-build --project /absolute/path/to /absolute/path/to/bin/review_package_update.py PACKAGE [TARGET]` using
-the plugin's `bin` directory, two levels above this skill directory. Forward
+`python3 "$plugin/bin/dependency_update.py" review PACKAGE [TARGET]`. Forward
 `--max-update` with `next-compatible` when supplied. Every mode looks up uv pins
 across all dependency groups and extras. If uv reports a conflict between
 groups or extras, report the export failure and identify the conflicting
@@ -100,7 +100,7 @@ Read helper JSON even on a nonzero exit. Apply these rules in order:
 
 Keep the verdict and complete companion diff independent of any project
 pre-approval rule. For uv projects only, a caller can run
-`bin/check_companion_changes.py` after the review. Never treat a matching
+`python3 "$plugin/bin/dependency_update.py" check-companions` after the review. Never treat a matching
 rule as consent or skip an impact finding. If release notes describe a risk
 to a bundled binary, assess that risk even when the binary moves in lockstep.
 

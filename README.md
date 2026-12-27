@@ -6,6 +6,9 @@ For uv applications, dependency checks require [exact pins for all direct depend
 
 To find available updates without an agent, [list direct dependency candidates](docs/list-candidates.md) in Markdown or JSON.
 
+The dependency skills share the [`dependency-update` CLI](docs/update-dependencies.md#dependency-update-cli).
+Run `python3 "$plugin/bin/dependency_update.py" --help` with `plugin` set to the absolute plugin root.
+
 ## Choose a skill
 
 ### `upgrade-guide` — Find a starting point

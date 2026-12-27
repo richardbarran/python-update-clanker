@@ -16,6 +16,38 @@ A transitive batch always requires manual approval. The skill then syncs the tes
 environment, runs the project suite and commits only approved edits when tests pass.
 You can ask it to skip the commit. It never pushes.
 
+## dependency-update CLI
+
+Use the skills for interactive reviews and approvals. For automation, set
+`plugin` to the absolute plugin root and run the launcher from the consuming
+project. In a source checkout the plugin root is `plugins/python-update-clanker`.
+
+```sh
+python3 "$plugin/bin/dependency_update.py" --help
+python3 "$plugin/bin/dependency_update.py" review django next-compatible --max-update patch
+```
+
+The launcher runs `dependency-update` in an isolated uv environment with
+the plugin's locked dependencies and an installed Python 3.10 or later.
+Changelog retrieval runs separately under Python 3.10 or 3.11 because
+`changelogs` imports `imp`. uv may download a compatible interpreter for
+that step if none is installed and downloads are enabled.
+
+| Command | Purpose |
+| --- | --- |
+| `list` | [Discover candidates](list-candidates.md) in Markdown or JSON |
+| `review` | Collect resolver and release evidence for the [review skill](review-package-update.md) |
+| `check-companions` | [Check eligibility](check-companion-changes.md) for a lockstep upgrade |
+| `baseline` | Capture the current project fingerprint |
+| `direct` | Preview or apply one reviewed direct update |
+| `batch` | Preview or apply a transitive refresh |
+
+The first three commands replace the separate listing, review and companion
+scripts. The last three replace the corresponding update script subcommands.
+Pass `--help` after any command for its arguments. The review skill accepts
+`--json` to request a verdict. The CLI's `review` command always returns JSON
+evidence and leaves the assessment to the skill.
+
 ## Inspect a proposal from the command line
 
 Use an isolated checkout and follow the [review security guidance](review-package-update.md#security).
@@ -25,7 +57,7 @@ symlinks may still refer outside that copy. The copy does not isolate build code
 Set `plugin` to the absolute plugin root. Run the following before each review.
 
 ```sh
-uv run --isolated --no-config --locked --no-build --project "$plugin" "$plugin/bin/update_dependencies.py" baseline
+python3 "$plugin/bin/dependency_update.py" baseline
 ```
 
 Save the returned `baseline` string. Obtain a fresh [JSON review](review-package-update.md)
@@ -33,7 +65,7 @@ for the package and target. Save it outside the checkout. For example, to previe
 with that review and the saved baseline, run
 
 ```sh
-uv run --isolated --no-config --locked --no-build --project "$plugin" "$plugin/bin/update_dependencies.py" direct django 5.2.11 \
+python3 "$plugin/bin/dependency_update.py" direct django 5.2.11 \
   --review "$review" --baseline "$baseline"
 ```
 
@@ -45,7 +77,7 @@ changes require manual review.
 For a separate transitive refresh, capture a fresh baseline and run
 
 ```sh
-uv run --isolated --no-config --locked --no-build --project "$plugin" "$plugin/bin/update_dependencies.py" batch --baseline "$baseline"
+python3 "$plugin/bin/dependency_update.py" batch --baseline "$baseline"
 ```
 
 The batch excludes all direct declarations, even inactive extras and groups. It upgrades
