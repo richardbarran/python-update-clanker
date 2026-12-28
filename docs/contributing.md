@@ -68,10 +68,77 @@ uv run --project "$plugin" --locked --no-build --group dev python -m pytest -c "
 CI uses Python 3.10 with uv 0.13.8 and Python 3.14 with the latest uv.
 Pass `--python 3.10` or `--python 3.14` before `--group dev` to select an interpreter.
 
-## Dependency lock
+## Third-party dependency review
 
-Keep runtime pins and the optional dev and changelog groups in the plugin
-project. Update the pin, run `uv lock --project plugins/python-update-clanker --no-build`
-and review all lock changes. Ship the lock with the plugin. Stop on missing
-wheels or lock errors. Keep the consuming project's uv settings in effect
-for all operations on its dependencies.
+Review new dependencies and upgrades before adopting them in the plugin.
+Include runtime packages, the `dev` and `changelog` groups, build tools and
+changes to transitive dependencies. Review external pipx tools separately
+using the [reviewed wheels procedure](pipx-reproducibility.md).
+This policy covers the plugin itself. Keep consuming projects' own uv settings
+and approval rules in effect when reviewing their dependencies.
+
+### Before running third-party code
+
+1. Explain what the dependency provides and whether Python, uv or an existing
+   dependency can already do the job. For upgrades, identify the reason for
+   changing versions and compare the release with the last reviewed version.
+2. Verify the distribution name, upstream repository and release tag. Check
+   maintainer and publisher changes, release history and outstanding security
+   reports. Give new or little-used projects extra scrutiny. Star counts alone
+   cannot establish trust.
+3. Inspect the published artifact without installing or importing it. Check its
+   SHA-256 against the index and lock. Compare shipped code with the upstream
+   tag and check the build and publishing workflow. Where available, verify
+   [publisher attestations](https://docs.pypi.org/attestations/security-model/)
+   against the expected repository and workflow. Record which artifacts and
+   platforms you checked, including any native code you could not inspect.
+4. Review installation hooks, import-time behaviour, subprocesses, file writes,
+   network destinations and access to credentials. For a new or little-used
+   project, inspect the full relevant source and its dependencies before a
+   first trial. Defer adoption if you cannot explain sensitive behaviour,
+   ownership changes or differences between source and release artifacts.
+
+### Dependency lock and advisories
+
+Keep direct pins in the distributed plugin's `pyproject.toml`. After editing
+a pin, generate a candidate lock without building third-party source packages.
+Run these commands from the repository root.
+
+```sh
+plugin=plugins/python-update-clanker
+uv lock --project "$plugin" --no-build
+git diff HEAD -- "$plugin/pyproject.toml" "$plugin/uv.lock"
+uv lock --project "$plugin" --no-build --check
+uv tree --project "$plugin" --locked --no-build --all-groups --universal
+```
+
+Trace every added, removed or changed package to its parent requirement.
+Check sources, hashes, Python and platform markers, and all versions selected
+on other interpreters. Investigate unexpected changes even when the version
+number stayed the same. Stop on missing wheels or lock errors.
+
+Check [known advisories and adverse project statuses](https://docs.astral.sh/uv/reference/cli/#uv-audit)
+with network access. The command includes optional dependency groups by default.
+
+```sh
+uv audit --project "$plugin" --locked --no-build
+```
+
+Record each finding and how it affects the plugin. If the service is
+unavailable, record the check as incomplete and retry or consult the relevant
+advisory sources before adoption. A clean advisory result cannot rule out
+malicious code.
+
+### Validation and review record
+
+After static review, run the first trial in a disposable environment without
+tokens, personal files or production access. A virtual environment alone
+does not restrict access to the host. Run the [validation checks](#validation)
+on both supported CI interpreters and exercise affected commands, including
+the separate changelog interpreter when applicable.
+
+Summarise the decision in the change description. Include the versions and
+reason for the change, source and artifact evidence, transitive changes,
+advisory results, tests and remaining uncertainties. Hold the change if
+material concerns remain unresolved. Commit the reviewed lock with the
+project metadata.
