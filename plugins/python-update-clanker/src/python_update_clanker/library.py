@@ -11,6 +11,7 @@ import tomlkit
 from python_update_clanker.library_changes import proposal
 from python_update_clanker.library_project import inspect_library, matrix
 from python_update_clanker.library_resolver import proposed_floors, resolve
+from python_update_clanker.library_verify import verify
 from python_update_clanker.update_dependencies import snapshot
 
 
@@ -33,6 +34,15 @@ def configure(parser: argparse.ArgumentParser) -> None:
     propose.add_argument('--floor', action='append', default=[], metavar='NAME>=VERSION')
     propose.add_argument('--notes', action='store_true', help='Fetch public release notes for changed packages.')
     propose.add_argument('--approve', help='Apply the reviewed proposal with this identifier.')
+    tests = commands.add_parser('verify', help='Test minimum and latest versions in isolated environments.')
+    selection(tests)
+    tests.add_argument('--group', action='append', default=[], help='Add a test dependency group.')
+    tests.add_argument(
+        '--install-project', action='store_true', help='Install the library without changing dependencies.'
+    )
+    tests.add_argument(
+        'test_args', nargs=argparse.REMAINDER, help='Python arguments after --, for example -- -m pytest.'
+    )
     commands.add_parser('inspect', help='Read runtime, optional and development requirements.')
 
 
@@ -45,7 +55,9 @@ def execute(args: argparse.Namespace) -> int:
             result = project.report()
         else:
             rows = matrix(project, args.environment, args.extra)
-            if args.operation == 'propose':
+            if args.operation == 'verify':
+                result = verify(project, rows, args.extra, args.group, args.test_args, args.install_project)
+            elif args.operation == 'propose':
                 result = proposal(before, proposed_floors(rows, args.extra, args.floor), args.approve, args.notes)
             elif args.operation == 'minimums':
                 result = proposed_floors(rows, args.extra, args.floor).report()
@@ -64,4 +76,4 @@ def execute(args: argparse.Namespace) -> int:
         print(json.dumps({'status': 'error', 'reason': str(error)}))
         return 1
     print(json.dumps(result, indent=2))
-    return 0
+    return int(result.get('status') == 'incomplete')

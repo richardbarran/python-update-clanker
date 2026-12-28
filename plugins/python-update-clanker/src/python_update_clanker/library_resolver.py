@@ -31,7 +31,12 @@ class Resolution:
 
 
 def resolve(
-    row: Environment, extras: list[str], bounds: dict[str, SpecifierSet], *, highest: bool = False
+    row: Environment,
+    extras: list[str],
+    bounds: dict[str, SpecifierSet],
+    *,
+    highest: bool = False,
+    groups: list[str] | None = None,
 ) -> Resolution:
     """Compile fresh per-interpreter pins, respecting the declared requirements and uv policy."""
     names = {d.name for d in row.active}
@@ -43,6 +48,8 @@ def resolve(
     with TemporaryDirectory(prefix='library-constraints-') as directory:
         inputs = ['pyproject.toml']
         options = [item for extra in extras for item in ('--extra', extra)]
+        for group in groups or []:
+            options.extend(['--group', group])
         if row.django:
             selection = Path(directory) / 'django.in'
             selection.write_text(f'django=={row.django}.*\n', encoding='utf-8')

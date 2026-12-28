@@ -198,3 +198,42 @@ def test_preserve_other_bounds_and_marker():
     text = "My.Lib[x]~=1.1,!=1.4 ; python_version >= '3.10'"
     edited = raise_bound(Declaration('test', 0, text, Requirement(text)), Version('1.3'))
     assert edited == "My.Lib[x]>=1.3,!=1.4,~=1.1 ; python_version >= '3.10'"
+
+
+def test_verify_both_boundaries(local_library):
+    proposal = local_library('propose')
+    local_library('propose', '--approve', proposal['approval'])
+    command = "from importlib.metadata import version;print(version('alpha'));assert version('addon')=='2.0'"
+    result = local_library('verify', '--group', 'test', '--', '-c', command)
+    assert [r['mode'] for r in result['checks']] == ['minimum', 'latest'] * 2
+    assert all(r['output_tail'].strip() == '1.0' for r in result['checks'])
+    assert [r['installed']['django'] for r in result['checks']] == ['4.2', '4.2', '5.2', '5.2']
+    assert not Path('.venv').exists()
+
+
+def test_runtime_failure_and_unverified_floor(local_library):
+    result = local_library('verify', '--', '-c', 'raise SystemExit(7)', code=1)
+    assert result['status'] == 'incomplete'
+    for row in result['checks']:
+        if row['mode'] == 'minimum' and row['environment'].endswith(':5.2'):
+            assert row['status'] == 'error'
+            assert 'advertised minimum' in row['reason']
+        else:
+            assert row['status'] == 'failed'
+            assert row['exit_code'] == 7
+
+
+def test_verify_needs_explicit_command(local_library):
+    assert 'test arguments' in local_library('verify', code=1)['reason']
+
+
+def test_plain_library_can_fail_only_at_lower_bound(offline_project, capsys):
+    import sys
+
+    Path('pyproject.toml').write_text('[project]\nname="demo"\nversion="1"\ndependencies=["beta>=1"]')
+    minor = f'{sys.version_info.major}.{sys.version_info.minor}'
+    cmd = "from importlib.metadata import version;assert version('beta')=='2.0'"
+    assert main(['library', 'verify', '--environment', minor, '--', '-c', cmd]) == 1
+    low, high = json.loads(capsys.readouterr().out)['checks']
+    assert (low['installed'], low['status']) == ({'beta': '1.0'}, 'failed')
+    assert (high['installed'], high['status']) == ({'beta': '2.0'}, 'passed')

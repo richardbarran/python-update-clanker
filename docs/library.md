@@ -74,3 +74,25 @@ report any source changes separately. After explicit approval, repeat the
 same selection with `--approve ID` from the preview. The CLI recomputes
 the proposal and rejects stale approvals. The identifier binds the proposed
 files and resolution. It does not establish consent or compatibility.
+
+## Runtime verification
+
+```sh
+python3 "$plugin/bin/dependency_update.py" library verify \
+  --environment 3.12:5.2 --environment 3.14:6.0 --group test -- -m pytest -q
+```
+
+Supply the project's Python test arguments after `--` (for example
+`-- manage.py test`). Repeat `--group` for test requirements. Add
+`--install-project` for libraries that must be installed before testing.
+The optional install may run a build backend. Keep the checkout disposable
+and free of credentials. Test code runs in the current directory and can
+modify files there. Virtual environments do not sandbox code.
+
+Each row gets separate minimum and latest environments. The helper checks
+the installed versions before and after the suite. A group that cannot
+coexist with those exact versions blocks verification. JSON records each
+environment's status, installed direct versions and up to 8 KiB of test
+output. A failed test or incomplete check returns exit 1. Inspect failures
+before adjusting a floor. Passing both boundaries does not prove that every
+intermediate version works.
