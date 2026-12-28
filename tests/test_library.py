@@ -47,3 +47,33 @@ lint = ["ruff"]
 def test_invalid_library(library, bad):
     Path('pyproject.toml').write_text('[project]\nname="demo"\n' + bad)
     assert library('inspect', code=1)['status'] == 'error'
+
+
+def test_irregular_matrix_and_selected_extra(library, monkeypatch):
+    from python_update_clanker import library as lib
+
+    monkeypatch.setattr(lib, 'uv_output', lambda *args: args[-1])
+    monkeypatch.setattr(lib, 'probe_environment', lambda v: dict(python_version=v, python_full_version=v + '.1'))
+    Path('pyproject.toml').write_text("""[project]
+name="demo"
+requires-python=">=3.10"
+dependencies=["old; python_version < '3.12'"]
+[project.optional-dependencies]
+web=["Django>=5.2,<7"]
+""")
+    rows = library('matrix', '--extra', 'web', '--environment', '3.10:5.2', '--environment', '3.14:6.0')['environments']
+    assert [row['environment'] for row in rows] == ['3.10:5.2', '3.14:6.0']
+    assert len(rows[0]['requirements']) == 2
+    assert rows[1]['requirements'] == ['Django>=5.2,<7']
+    assert 'requires-python' in library('matrix', '--environment', '3.9', code=1)['reason']
+    assert 'Django conflicts' in library('matrix', '--extra', 'web', '--environment', '3.14:4.2', code=1)['reason']
+
+
+def test_installed_python_matrix(library):
+    import sys
+
+    minor = f'{sys.version_info.major}.{sys.version_info.minor}'
+    Path('pyproject.toml').write_text('[project]\nname="demo"')
+    assert library('matrix', '--environment', minor)['environments'][0]['django'] is None
+    for extra in [['--environment', minor], ['--extra', 'missing'], ['--environment', '3.11.0:5']]:
+        assert library('matrix', '--environment', minor, *extra, code=1)['status'] == 'error'

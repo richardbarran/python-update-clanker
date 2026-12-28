@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,6 +15,8 @@ from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
 from packaging.utils import canonicalize_name
 
+from python_update_clanker.uv_commands import uv_output
+from python_update_clanker.uv_export import probe_environment
 from python_update_clanker.uv_pins import direct_groups
 
 
@@ -97,9 +100,70 @@ def inspect_library() -> Library:
     )
 
 
+@dataclass
+class Environment:
+    """One explicit, locally runnable matrix row."""
+
+    label: str
+    python: str
+    django: str
+    markers: dict[str, str]
+    active: list[Declaration]
+
+    def report(self) -> dict[str, Any]:
+        """Describe the actual interpreter and applicable requirements."""
+        return dict(
+            environment=self.label,
+            python=self.markers['python_full_version'],
+            django=self.django or None,
+            requirements=[d.text for d in self.active],
+        )
+
+
+def matrix(project: Library, labels: list[str], extras: list[str]) -> list[Environment]:
+    """Resolve each requested pair independently without expanding a Cartesian product."""
+    if unknown := set(extras) - project.extras:
+        raise ValueError(f'Unknown extras: {sorted(unknown)}')
+    if len(set(labels)) != len(labels):
+        raise ValueError('Duplicate matrix entries.')
+    sections = {'project.dependencies', *(f'project.optional-dependencies.{e}' for e in extras)}
+    selected = [d for d in project.entries if d.section in sections]
+    result = []
+    for label in labels:
+        if not re.fullmatch(r'3\.(?:0|[1-9][0-9]*)(?::[1-9][0-9]*\.(?:0|[1-9][0-9]*))?', label):
+            raise ValueError(f'Expected PYTHON[:DJANGO] using major.minor versions, got {label!r}.')
+        minor, _, django = label.partition(':')
+        try:
+            python = uv_output('python', 'find', '--no-python-downloads', minor)
+            markers = probe_environment(python)
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            raise ValueError(f'{label}: unable to select an installed Python: {error}') from error
+        if markers['python_version'] != minor or not project.python.contains(markers['python_full_version']):
+            raise ValueError(
+                f'{label}: Python {markers["python_full_version"]} conflicts with requires-python {project.python}.'
+            )
+        active = [d for d in selected if not d.requirement.marker or d.requirement.marker.evaluate(markers)]
+        if django:
+            bounds = SpecifierSet(f'=={django}.*')
+            for d in active:
+                if d.name == 'django':
+                    bounds &= d.requirement.specifier
+            if bounds.is_unsatisfiable():
+                raise ValueError(f'{label}: Django conflicts with declared bounds {bounds}.')
+        result.append(Environment(label, python, django, markers, active))
+    return result
+
+
+def selection(parser: argparse.ArgumentParser) -> None:
+    """Add the common transient matrix options."""
+    parser.add_argument('--environment', action='append', required=True, metavar='PYTHON[:DJANGO]')
+    parser.add_argument('--extra', action='append', default=[], help='Include a published extra (repeatable).')
+
+
 def configure(parser: argparse.ArgumentParser) -> None:
     """Register the library workflow's commands."""
     commands = parser.add_subparsers(dest='operation', required=True)
+    selection(commands.add_parser('matrix', help='Validate explicit Python and Django pairs.'))
     commands.add_parser('inspect', help='Read runtime, optional and development requirements.')
 
 
@@ -107,7 +171,11 @@ def execute(args: argparse.Namespace) -> int:
     """Return machine-readable library evidence and diagnostics."""
     try:
         project = inspect_library()
-        result = project.report()
+        if args.operation == 'inspect':
+            result = project.report()
+        else:
+            rows = matrix(project, args.environment, args.extra)
+            result = {'environments': [row.report() for row in rows]}
     except (
         ValueError,
         TypeError,
