@@ -124,3 +124,26 @@ def test_unsatisfiable_candidate(local_library):
     path = Path('pyproject.toml')
     path.write_text(path.read_text().replace('addon>=1,<4', 'addon<2'))
     assert ':5.2' in local_library('candidates', code=1)['reason']
+
+
+def test_common_floor_is_resolved_across_rows(local_library):
+    result = local_library('minimums')
+    assert result['minimums'] == {'django': '4.2', 'addon': '2.0'}
+    assert result['initial'][0]['versions']['addon'] == '1.0'
+    assert [r['versions']['addon'] for r in result['environments']] == ['2.0', '2.0']
+    assert [r['versions']['django'] for r in result['environments']] == ['4.2', '5.2']
+
+
+def test_recheck_with_diagnosed_floor(local_library):
+    result = local_library('minimums', '--floor', 'addon>1')
+    assert 'requested bound' in result['reasons']['addon']
+    assert result['initial'][0]['versions']['addon'] == '2.0'
+    for invalid in ['unknown>=1', 'addon==2', 'addon>=3']:
+        assert local_library('minimums', '--floor', invalid, code=1)['status'] == 'error'
+
+
+def test_incompatible_common_floor(offline_project, local_library):
+    offline_project.wheel('addon', '2.1', 'django>=5')
+    path = Path('pyproject.toml')
+    path.write_text(path.read_text().replace('addon>=1,<4', 'addon>=1,!=2.0,<4'))
+    assert 'conditional requirements' in local_library('minimums', code=1)['reason']

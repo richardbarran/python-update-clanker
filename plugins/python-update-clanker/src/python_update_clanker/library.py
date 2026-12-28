@@ -9,7 +9,7 @@ import subprocess
 import tomlkit
 
 from python_update_clanker.library_project import inspect_library, matrix
-from python_update_clanker.library_resolver import resolve
+from python_update_clanker.library_resolver import proposed_floors, resolve
 
 
 def selection(parser: argparse.ArgumentParser) -> None:
@@ -23,6 +23,9 @@ def configure(parser: argparse.ArgumentParser) -> None:
     commands = parser.add_subparsers(dest='operation', required=True)
     selection(commands.add_parser('matrix', help='Validate explicit Python and Django pairs.'))
     selection(commands.add_parser('candidates', help='Resolve the lowest direct versions for each environment.'))
+    minimums = commands.add_parser('minimums', help='Check common lower bounds for the matrix.')
+    selection(minimums)
+    minimums.add_argument('--floor', action='append', default=[], metavar='NAME>=VERSION')
     commands.add_parser('inspect', help='Read runtime, optional and development requirements.')
 
 
@@ -34,7 +37,9 @@ def execute(args: argparse.Namespace) -> int:
             result = project.report()
         else:
             rows = matrix(project, args.environment, args.extra)
-            if args.operation == 'candidates':
+            if args.operation == 'minimums':
+                result = proposed_floors(rows, args.extra, args.floor).report()
+            elif args.operation == 'candidates':
                 result = {'environments': [resolve(row, args.extra, {}).report() for row in rows]}
             else:
                 result = {'environments': [row.report() for row in rows]}

@@ -7,7 +7,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
+from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
+from packaging.utils import canonicalize_name
 from packaging.version import Version
 
 from python_update_clanker.library_project import Environment
@@ -87,3 +89,72 @@ def resolve(
             raise ValueError(f'{row.label}: {name}=={version} violates required bounds {limits}.')
         versions[name] = version
     return Resolution(row, versions, result.stdout)
+
+
+@dataclass
+class Plan:
+    """A common proposal and the actual per-row resolutions that support it."""
+
+    initial: list[Resolution]
+    minimum: list[Resolution]
+    floors: dict[str, Version]
+    reasons: dict[str, str]
+
+    def report(self) -> dict[str, Any]:
+        """Expose the evidence and distinguish resolution from passing tests."""
+        return dict(
+            status='resolved',
+            minimums={name: str(value) for name, value in sorted(self.floors.items())},
+            reasons=self.reasons,
+            initial=[r.report() for r in self.initial],
+            environments=[r.report() for r in self.minimum],
+        )
+
+
+def proposed_floors(rows: list[Environment], extras: list[str], requested: list[str]) -> Plan:
+    """Raise shared lower bounds until every active row selects the same direct versions."""
+    direct = {d.name for row in rows for d in row.active}
+    limits: dict[str, SpecifierSet] = {}
+    for text in requested:
+        req = Requirement(text)
+        name: str = canonicalize_name(req.name)
+        specs = list(req.specifier)
+        if (
+            name not in direct
+            or name in limits
+            or req.marker
+            or req.extras
+            or len(specs) != 1
+            or specs[0].operator not in ('>=', '>')
+        ):
+            raise ValueError(f'Expected one lower bound per active direct dependency, got {text!r}.')
+        limits[name] = req.specifier
+    initial = [resolve(row, extras, limits) for row in rows]
+    current = initial
+    reasons = {}
+    # A matrix axis deliberately has different versions in different rows.
+    split_django = any(row.django for row in rows)
+    for _ in range(32):
+        floors = {}
+        changed = False
+        for name in sorted(direct):
+            selected = [(r.versions[name], r.row.label) for r in current if any(d.name == name for d in r.row.active)]
+            axis = name == 'django' and split_django
+            version, label = (min if axis else max)(selected)
+            floors[name] = version
+            if name in limits:
+                reasons[name] = f'{label} resolved {version} with requested bound {limits[name]}.'
+            else:
+                reasons[name] = f'{label} resolved {version} under the declared bounds and matrix constraints.'
+            if not axis and any(value != version for value, _ in selected):
+                changed = True
+        if not changed:
+            return Plan(initial, current, floors, reasons)
+        shared = {name: SpecifierSet(f'>={version}') for name, version in floors.items()}
+        try:
+            current = [resolve(row, extras, shared) for row in rows]
+        except ValueError as error:
+            raise ValueError(
+                f'Cannot verify common bounds {floors}. Check conditional requirements and conflicts. {error}'
+            ) from error
+    raise ValueError('Common bounds did not converge after 32 rounds. Review the dependency combinations manually.')

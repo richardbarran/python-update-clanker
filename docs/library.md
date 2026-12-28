@@ -42,3 +42,19 @@ prereleases and reports yanked-release warnings. The CLI checks direct
 versions against their bounds. A successful resolution alone says nothing
 about runtime compatibility. Keep credentials out of the environment.
 Resolution may execute package build code.
+
+## Common minimums
+
+Run `library minimums` with the same matrix. For each direct requirement,
+start with the highest of the per-row lower candidates and resolve again.
+Repeat until each active row selects the same version. Explicit Django
+series remain separate. The proposed Django minimum is the earliest
+selected release among applicable rows. Inspect both initial and final
+versions and the resolver diagnostics. A missing common solution may call
+for conditional requirements. The search does not exhaust every combination
+or prove global minimality.
+
+After diagnosing an incompatibility, repeat with a constraint such as
+`--floor 'addon>1.0'`. Use one lower bound per active package. The resolver
+retains existing exclusions and upper bounds. Investigate infrastructure
+failures independently before changing a published requirement.
