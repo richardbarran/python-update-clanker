@@ -58,3 +58,19 @@ After diagnosing an incompatibility, repeat with a constraint such as
 `--floor 'addon>1.0'`. Use one lower bound per active package. The resolver
 retains existing exclusions and upper bounds. Investigate infrastructure
 failures independently before changing a published requirement.
+
+## Review and approve
+
+Run `library propose` with the confirmed selection and any diagnosed floors.
+It previews changes to active runtime and selected optional declarations.
+It preserves upper bounds, exclusions, compatible-release limits, names,
+extras and markers. When a lock exists, uv refreshes it in a temporary
+project copy and the preview includes its diff. A lockless project stays
+lockless. Review all changes, including any transitive movement.
+
+For public packages only, add `--notes` to collect upstream evidence. Review
+intervening releases and project usage. Investigate missing evidence and
+report any source changes separately. After explicit approval, repeat the
+same selection with `--approve ID` from the preview. The CLI recomputes
+the proposal and rejects stale approvals. The identifier binds the proposed
+files and resolution. It does not establish consent or compatibility.

@@ -8,8 +8,10 @@ import subprocess
 
 import tomlkit
 
+from python_update_clanker.library_changes import proposal
 from python_update_clanker.library_project import inspect_library, matrix
 from python_update_clanker.library_resolver import proposed_floors, resolve
+from python_update_clanker.update_dependencies import snapshot
 
 
 def selection(parser: argparse.ArgumentParser) -> None:
@@ -26,18 +28,26 @@ def configure(parser: argparse.ArgumentParser) -> None:
     minimums = commands.add_parser('minimums', help='Check common lower bounds for the matrix.')
     selection(minimums)
     minimums.add_argument('--floor', action='append', default=[], metavar='NAME>=VERSION')
+    propose = commands.add_parser('propose', help='Preview or approve lower-bound changes.')
+    selection(propose)
+    propose.add_argument('--floor', action='append', default=[], metavar='NAME>=VERSION')
+    propose.add_argument('--notes', action='store_true', help='Fetch public release notes for changed packages.')
+    propose.add_argument('--approve', help='Apply the reviewed proposal with this identifier.')
     commands.add_parser('inspect', help='Read runtime, optional and development requirements.')
 
 
 def execute(args: argparse.Namespace) -> int:
     """Return machine-readable library evidence and diagnostics."""
     try:
+        before = snapshot(optional_lock=True) if args.operation == 'propose' else {}
         project = inspect_library()
         if args.operation == 'inspect':
             result = project.report()
         else:
             rows = matrix(project, args.environment, args.extra)
-            if args.operation == 'minimums':
+            if args.operation == 'propose':
+                result = proposal(before, proposed_floors(rows, args.extra, args.floor), args.approve, args.notes)
+            elif args.operation == 'minimums':
                 result = proposed_floors(rows, args.extra, args.floor).report()
             elif args.operation == 'candidates':
                 result = {'environments': [resolve(row, args.extra, {}).report() for row in rows]}

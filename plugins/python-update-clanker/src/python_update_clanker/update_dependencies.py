@@ -45,12 +45,14 @@ def fingerprint(*parts: bytes) -> str:
     return digest.hexdigest()
 
 
-def snapshot() -> Files:
+def snapshot(*, optional_lock: bool = False) -> Files:
     """Capture the project inputs without following links for writable files."""
     result = {}
     for path in (PROJECT, LOCK, Path('uv.toml'), Path('.python-version')):
         if path in (PROJECT, LOCK) and path.is_symlink():
             raise ValueError(f'Cannot safely replace a symlink at {path}.')
+        if optional_lock and path == LOCK and not path.exists():
+            continue
         if path in (PROJECT, LOCK) or path.exists():
             result[path] = path.read_bytes()
     if config := os.environ.get('UV_CONFIG_FILE'):

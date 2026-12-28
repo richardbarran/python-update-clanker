@@ -147,3 +147,54 @@ def test_incompatible_common_floor(offline_project, local_library):
     path = Path('pyproject.toml')
     path.write_text(path.read_text().replace('addon>=1,<4', 'addon>=1,!=2.0,<4'))
     assert 'conditional requirements' in local_library('minimums', code=1)['reason']
+
+
+def test_review_and_apply(local_library, monkeypatch):
+    from packaging.version import Version
+    from python_update_clanker import library_changes
+
+    monkeypatch.setattr(library_changes, 'published_releases', lambda name: {Version('1.5'): []})
+    monkeypatch.setattr(library_changes, 'release_notes', lambda name, versions: {str(v): 'notes' for v in versions})
+    path = Path('pyproject.toml')
+    before = path.read_bytes()
+    result = local_library('propose', '--notes')
+    assert result['status'] == 'preview'
+    assert result['release_notes']['addon'] == {'1.5': 'notes', '2.0': 'notes'}
+    assert path.read_bytes() == before
+    assert 'addon>=2.0,<4' in result['diff']
+    assert local_library('propose', '--approve', result['approval'])['status'] == 'applied'
+    assert 'addon>=2.0,<4' in path.read_text()
+    assert not Path('uv.lock').exists()
+    assert local_library('propose')['status'] == 'unchanged'
+
+
+def test_reject_stale_approval(local_library):
+    token = local_library('propose')['approval']
+    path = Path('pyproject.toml')
+    current = path.read_bytes() + b'# unrelated\n'
+    path.write_bytes(current)
+    assert 'changed' in local_library('propose', '--approve', token, code=1)['reason']
+    assert path.read_bytes() == current
+
+
+def test_preview_preserves_lock_until_approved(local_library):
+    import subprocess
+
+    subprocess.run(['uv', 'lock'], check=True)
+    before = Path('uv.lock').read_bytes()
+    result = local_library('propose')
+    assert Path('uv.lock').read_bytes() == before
+    assert 'uv.lock' in result['diff']
+    assert local_library('propose', '--approve', result['approval'])['status'] == 'applied'
+    subprocess.run(['uv', 'lock', '--check'], check=True)
+
+
+def test_preserve_other_bounds_and_marker():
+    from packaging.requirements import Requirement
+    from packaging.version import Version
+    from python_update_clanker.library_changes import raise_bound
+    from python_update_clanker.library_project import Declaration
+
+    text = "My.Lib[x]~=1.1,!=1.4 ; python_version >= '3.10'"
+    edited = raise_bound(Declaration('test', 0, text, Requirement(text)), Version('1.3'))
+    assert edited == "My.Lib[x]>=1.3,!=1.4,~=1.1 ; python_version >= '3.10'"
