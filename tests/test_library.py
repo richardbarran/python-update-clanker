@@ -50,7 +50,7 @@ def test_invalid_library(library, bad):
 
 
 def test_irregular_matrix_and_selected_extra(library, monkeypatch):
-    from python_update_clanker import library as lib
+    from python_update_clanker import library_project as lib
 
     monkeypatch.setattr(lib, 'uv_output', lambda *args: args[-1])
     monkeypatch.setattr(lib, 'probe_environment', lambda v: dict(python_version=v, python_full_version=v + '.1'))
@@ -77,3 +77,50 @@ def test_installed_python_matrix(library):
     assert library('matrix', '--environment', minor)['environments'][0]['django'] is None
     for extra in [['--environment', minor], ['--extra', 'missing'], ['--environment', '3.11.0:5']]:
         assert library('matrix', '--environment', minor, *extra, code=1)['status'] == 'error'
+
+
+@pytest.fixture
+def local_library(offline_project, capsys):
+    import sys
+
+    py = f'{sys.version_info.major}.{sys.version_info.minor}'
+    offline_project.wheel('django', '4.2')
+    offline_project.wheel('django', '5.2')
+    offline_project.wheel('addon', '1.0', 'django<5')
+    offline_project.wheel('addon', '2.0', 'django>=4')
+    offline_project.wheel('addon', '3.0rc1')
+    offline_project.write(
+        {
+            'pyproject.toml': """[project]
+name="demo"
+version="1"
+requires-python=">=3.10"
+dependencies=["Django>=4", "addon>=1,<4"]
+[project.optional-dependencies]
+web=["beta>=1"]
+[dependency-groups]
+test=["alpha==1"]
+"""
+        }
+    )
+
+    def run(operation, *args, code=0):
+        status = main(['library', operation, '--environment', py + ':4.2', '--environment', py + ':5.2', *args])
+        output = capsys.readouterr().out
+        assert status == code, output
+        return json.loads(output)
+
+    return run
+
+
+def test_candidates_are_per_row(local_library):
+    rows = local_library('candidates', '--extra', 'web')['environments']
+    assert rows[0]['versions'] == {'addon': '1.0', 'django': '4.2', 'beta': '1.0'}
+    assert rows[1]['versions'] == {'addon': '2.0', 'django': '5.2', 'beta': '1.0'}
+    assert not Path('uv.lock').exists()
+
+
+def test_unsatisfiable_candidate(local_library):
+    path = Path('pyproject.toml')
+    path.write_text(path.read_text().replace('addon>=1,<4', 'addon<2'))
+    assert ':5.2' in local_library('candidates', code=1)['reason']

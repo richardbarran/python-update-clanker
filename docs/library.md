@@ -27,3 +27,18 @@ python3 "$plugin/bin/dependency_update.py" library matrix \
 
 This checks declarations and markers. The resolver and test suite still
 need to establish whether the combinations work on this host.
+
+## Candidate versions
+
+```sh
+python3 "$plugin/bin/dependency_update.py" library candidates \
+  --environment 3.12:5.2 --environment 3.14:6.0
+```
+
+For each row, uv compiles the project's requirements with `lowest-direct`,
+the selected interpreter and an optional Django series requirement. This
+uses the project's indexes and release cutoffs. Candidate selection excludes
+prereleases and reports yanked-release warnings. The CLI checks direct
+versions against their bounds. A successful resolution alone says nothing
+about runtime compatibility. Keep credentials out of the environment.
+Resolution may execute package build code.
