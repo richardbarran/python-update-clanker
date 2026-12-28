@@ -8,7 +8,13 @@ from pathlib import Path
 
 from packaging.utils import canonicalize_name
 
-from python_update_clanker import check_companion_changes, list_candidates, review_package_update, update_dependencies
+from python_update_clanker import (
+    check_companion_changes,
+    library,
+    list_candidates,
+    review_package_update,
+    update_dependencies,
+)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -54,7 +60,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     consent.add_argument('--approve')
     consent.add_argument('--auto-accept')
 
+    library.configure(commands.add_parser('library', help='Inspect requirements for a published uv library.'))
     args = parser.parse_args(argv)
+    if args.command == 'library':
+        return library.execute(args)
     if args.command == 'list':
         return list_candidates.execute(args, listing)
     if args.command == 'review':
