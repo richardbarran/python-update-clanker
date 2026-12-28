@@ -237,3 +237,29 @@ def test_plain_library_can_fail_only_at_lower_bound(offline_project, capsys):
     low, high = json.loads(capsys.readouterr().out)['checks']
     assert (low['installed'], low['status']) == ({'beta': '1.0'}, 'failed')
     assert (high['installed'], high['status']) == ({'beta': '2.0'}, 'passed')
+
+
+def test_conditional_django_minimum(tmp_path, monkeypatch):
+    from packaging.version import Version
+    from python_update_clanker.library_changes import changes
+    from python_update_clanker.library_project import Environment, inspect_library
+    from python_update_clanker.library_resolver import Plan, Resolution
+
+    monkeypatch.chdir(tmp_path)
+    source = b"""[project]
+name="demo"
+dependencies=[
+    "Django>=4; python_version < '3.12'",
+    "Django>=5; python_version >= '3.12'",
+]
+"""
+    Path('pyproject.toml').write_bytes(source)
+    early, late = inspect_library().entries
+    rows = [
+        Resolution(Environment('3.10:4.2', '', '4.2', {}, [early]), {'django': Version('4.2')}, ''),
+        Resolution(Environment('3.12:5.2', '', '5.2', {}, [late]), {'django': Version('5.2')}, ''),
+    ]
+    plan = Plan(rows, rows, {'django': Version('4.2')}, {'django': '3.10:4.2'})
+    _, edits = changes(source, plan)
+    assert [edit['target'] for edit in edits] == ['4.2', '5.2']
+    assert '3.12:5.2' in edits[1]['reason']

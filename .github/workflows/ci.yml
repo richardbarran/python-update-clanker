@@ -47,7 +47,7 @@ jobs:
         run: |
           uv lock --project "$PLUGIN" --check --no-build
           uv run --isolated --no-config --locked --no-build --project "$PLUGIN" --python "${{ matrix.python }}" dependency-update --help
-          for command in list review check-companions baseline direct batch; do
+          for command in list review check-companions baseline direct batch library; do
             UV_PYTHON="${{ matrix.python }}" python3 "$PLUGIN/bin/dependency_update.py" "$command" --help
           done
           uv run --isolated --no-config --locked --no-build --project "$PLUGIN" --only-group changelog \

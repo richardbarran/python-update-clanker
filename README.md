@@ -22,6 +22,12 @@ Choose manual approval or opt in to automatic acceptance for this pass.
 The skill runs the project's tests before committing approved changes.
 See the [application update workflow](docs/update-dependencies.md).
 
+### `update-library-dependencies` — Update a published uv library
+
+Confirm the Python and optional Django test matrix, review proposed lower bounds,
+and test minimum and latest versions on each supported combination.
+See the [library workflow](docs/library.md). A lockfile is optional.
+
 ### `review-package-update` — Review a dependency upgrade
 
 Dependency discovery and review require uv 0.13.8 or later and a current `uv.lock`.

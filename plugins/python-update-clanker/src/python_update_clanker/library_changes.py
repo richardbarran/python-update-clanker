@@ -58,7 +58,11 @@ def changes(data: bytes, plan: Plan) -> tuple[bytes, list[dict[str, Any]]]:
     edits = []
     active = {(d.section, d.index): d for result in plan.minimum for d in result.row.active}
     for (section, index), d in active.items():
-        target = plan.floors[d.name]
+        # A marker may restrict this declaration to a later Django series.
+        target, label = min((r.versions[d.name], r.row.label) for r in plan.minimum if d in r.row.active)
+        reason = plan.reasons[d.name]
+        if target != plan.floors[d.name]:
+            reason = f'{label} resolved {target}, the earliest version for this declaration.'
         proposed = raise_bound(d, target)
         if proposed == d.text:
             continue
@@ -75,7 +79,7 @@ def changes(data: bytes, plan: Plan) -> tuple[bytes, list[dict[str, Any]]]:
                 after=proposed,
                 previous=str(old) if old is not None else None,
                 target=str(target),
-                reason=plan.reasons[d.name],
+                reason=reason,
             )
         )
     return (tomlkit.dumps(document).encode() if edits else data), edits
