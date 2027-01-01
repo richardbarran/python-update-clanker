@@ -1,4 +1,4 @@
-"""Review upgrades with the real uv resolver and an offline directory of wheels."""
+"""Review dependency updates with the real uv resolver and an offline directory of wheels."""
 
 import io
 import json
@@ -8,7 +8,7 @@ from contextlib import redirect_stdout
 from zipfile import ZipFile
 
 import pytest
-from python_update_clanker import review_package_update as reviewer
+from python_update_clanker import review_dependency_update as reviewer
 from python_update_clanker.cli import main
 
 

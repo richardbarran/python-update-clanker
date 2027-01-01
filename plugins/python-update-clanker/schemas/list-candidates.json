@@ -1,23 +1,23 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Dependency candidates 2.0",
+  "title": "Dependency candidates 3.0",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "mode", "results"],
   "properties": {
-    "schema_version": {"const": "2.0"},
-    "mode": {"enum": ["bump", "latest"]},
+    "schema_version": {"const": "3.0"},
+    "mode": {"enum": ["next", "latest"]},
     "results": {"type": "array", "items": {"$ref": "#/$defs/result"}}
   },
   "$defs": {
     "result": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["package", "current_version", "target", "target_uploaded_at", "exclude_newer", "update_type",
+      "required": ["package", "locked_version", "target", "target_uploaded_at", "exclude_newer", "update_type",
                    "within_constraints", "status", "reason", "sources"],
       "properties": {
         "package": {"type": "string", "minLength": 1},
-        "current_version": {"type": ["string", "null"]},
+        "locked_version": {"type": ["string", "null"]},
         "target": {"type": ["string", "null"]},
         "exclude_newer": {"type": ["string", "null"], "format": "date-time"},
         "target_uploaded_at": {"type": ["string", "null"], "format": "date-time"},
@@ -29,7 +29,7 @@
       },
       "if": {"properties": {"status": {"enum": ["candidate", "cooldown"]}}},
       "then": {"properties": {
-        "current_version": {"type": "string"}, "target": {"type": "string"},
+        "locked_version": {"type": "string"}, "target": {"type": "string"},
         "update_type": {"type": "string"}, "within_constraints": {"type": "boolean"}
       }},
       "else": {"properties": {

@@ -1,4 +1,4 @@
-"""Review upgrades with the real uv resolver and an offline directory of wheels."""
+"""Review dependency updates with the real uv resolver and an offline directory of wheels."""
 
 import importlib.util
 import io
@@ -13,7 +13,7 @@ from zipfile import ZipFile
 
 import pytest
 from python_update_clanker import release_notes
-from python_update_clanker import review_package_update as reviewer
+from python_update_clanker import review_dependency_update as reviewer
 from python_update_clanker.list_candidates import first_upload
 
 DOCUMENTS = Path(__file__).resolve().parents[1] / 'plugins/python-update-clanker/bin/changelog_documents.py'
@@ -64,7 +64,7 @@ class TestUvProjectReview:
             self.offline.review('alpha', '--ignore-cooldown')
         assert caught.value.code == 2
 
-    @pytest.mark.parametrize('target', ['bump', '1.1', 'next-compatible', None])
+    @pytest.mark.parametrize('target', ['next', '1.1', 'next-compatible', None])
     def test_native_filter_defers_target_without_notes(self, target):
         self.offline.lock('alpha==1.0')
         with (
@@ -127,9 +127,10 @@ dev-dependencies = ["tool===1"]
         subprocess.run(['uv', 'lock'], check=True, capture_output=True)
         assert self.offline.review('alpha')['target_version'] == '1.1'
 
-    def test_default_skips_releases_that_conflict(self):
+    @pytest.mark.parametrize('selection', [(), ('latest-compatible',)])
+    def test_latest_compatible_skips_releases_that_conflict(self, selection):
         self.offline.lock('alpha==1.0', 'beta==1.0')
-        report = self.offline.review('alpha')
+        report = self.offline.review('alpha', *selection)
         assert report['locked_version'] == '1.0'
         assert report['target_version'] == '1.1'
         assert set(report['skipped']) == {'2.0', '3.0'}
@@ -137,9 +138,9 @@ dev-dependencies = ["tool===1"]
             {'status': 'compatible', 'companion_changes': [], 'relaxed_requirements': ['alpha==1.0']}
         )
 
-    def test_bump_relaxes_the_requested_pin(self):
+    def test_next_relaxes_the_requested_pin(self):
         self.offline.lock('alpha==1.0')
-        report = self.offline.review('alpha', 'bump')
+        report = self.offline.review('alpha', 'next')
         assert report['target_version'] == '1.1'
         compatibility = report['releases']['1.1']['compatibility']
         assert compatibility['status'] == 'compatible'
@@ -180,7 +181,7 @@ dev-dependencies = ["tool===1"]
         self.offline.lock('alpha==1.1')
         with Path('pyproject.toml').open('a') as project:
             project.write('[tool.python-update-clanker.allowed-updates]\nalpha="minor"\n')
-        assert self.offline.review('alpha', 'bump')['status'] == 'no_next_release'
+        assert self.offline.review('alpha', 'next')['status'] == 'no_next_release'
 
     def test_next_compatible_respects_the_version_ceiling(self):
         self.offline.lock('alpha==1.0')
@@ -218,7 +219,7 @@ dev-dependencies = ["tool===1"]
             with path.open('a') as project:
                 project.write(f'\n[{section}]\nproduction = ["alpha==1.0"]\n')
             subprocess.run(['uv', 'lock'], check=True, capture_output=True)
-            for args in [('bump',), ('1.1',), ('next-compatible',), ()]:
+            for args in [('next',), ('1.1',), ('next-compatible',), ()]:
                 with subtests.test(section=section, args=args):
                     report = self.offline.review('alpha', *args)
                     assert report['locked_version'] == '1.0'
@@ -278,7 +279,7 @@ dev-dependencies = ["tool===1"]
     def test_no_newer_release(self):
         self.offline.lock('beta==2.0')
         assert self.offline.review('beta')['status'] == 'no_newer_release'
-        assert self.offline.review('beta', 'bump')['status'] == 'no_next_release'
+        assert self.offline.review('beta', 'next')['status'] == 'no_next_release'
 
     def test_unusable_lock_is_unverified(self):
         self.offline.write({'pyproject.toml': '[project]\ndependencies = ["alpha==1.0"]'})

@@ -8,4 +8,4 @@ disable-model-invocation: true
 
 Read and follow the [plugin writing rules](../../WRITING.md) for all user-facing prose.
 
-Follow the [shared workflow](../upgrade-guide/references/workflow.md) with `pyupgrade` as the selected tool. Give the refresher for that tool and resolve the target version from the request or project instructions.
+Follow the [shared workflow](../maintain-project/references/workflow.md) with `pyupgrade` as the selected tool. Give the refresher for that tool and resolve the target version from the request or project instructions.

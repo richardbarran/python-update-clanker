@@ -23,11 +23,11 @@ class TestCompanionChanges:
         self.rule = '[tool.python-update-clanker.preapproved-companions]\n'
         self.config = self.rule + 'Psycopg = ["PSYCOPG_binary", "other"]\n'
         self.assessment = dict(
-            schema_version='1.1',
+            schema_version='2.0',
             verdict='companion_changes_required',
             reason='Matching binary required.',
             package='psycopg',
-            current_version='3.3.9',
+            locked_version='3.3.9',
             packages={'psycopg': '3.3.10', 'psycopg-binary': '3.3.10'},
             removed_packages=[],
             report='Both packages move from 3.3.9 to 3.3.10.',
@@ -130,7 +130,7 @@ wheels = [{{ url = "https://files.pythonhosted.org/binary-{version}.whl" }}]
             {'baseline.lock': self.lock('3.3.6'), 'uv.lock': self.lock('3.3.6'), 'scratch.lock': self.lock('3.3.7')}
         )
         self.assessment.update(
-            current_version='3.3.6',
+            locked_version='3.3.6',
             packages={p: '3.3.7' for p in self.assessment['packages']},
             report='The changed SSL directory may break TLS connections.',
             reason='TLS impact unresolved.',
@@ -150,8 +150,8 @@ wheels = [{{ url = "https://files.pythonhosted.org/binary-{version}.whl" }}]
     def test_inconsistent_review(self, subtests):
         original = self.assessment
         for changes in (
-            dict(current_version=None),
-            dict(current_version='3.3.8'),
+            dict(locked_version=None),
+            dict(locked_version='3.3.8'),
             dict(package='other'),
             dict(schema_version='1.2'),
             dict(report=''),
@@ -184,7 +184,7 @@ wheels = [{{ url = "https://files.pythonhosted.org/binary-{version}.whl" }}]
     def test_mismatched_baseline_or_downgrade(self):
         for old in (self.before.replace('3.3.9', '3.3.8', 1), self.lock('3.3.11')):
             self.offline.write({'baseline.lock': old, 'uv.lock': old})
-            self.assessment['current_version'] = '3.3.11' if '3.3.11' in old else '3.3.9'
+            self.assessment['locked_version'] = '3.3.11' if '3.3.11' in old else '3.3.9'
             self.verify()
 
     def test_all_changed_companions_must_be_reviewed_and_allowed(self):
@@ -237,7 +237,7 @@ wheels = [{{ url = "https://files.pythonhosted.org/binary-{version}.whl" }}]
         )
         self.assessment.update(
             package='client',
-            current_version='1.0',
+            locked_version='1.0',
             packages={'client': '1.1', 'binary': '1.1'},
             report='Upgrade client and binary to 1.1.',
         )

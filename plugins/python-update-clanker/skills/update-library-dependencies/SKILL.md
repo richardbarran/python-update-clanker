@@ -7,7 +7,7 @@ disable-model-invocation: true
 # Update library dependencies
 
 Follow the [plugin writing rules](../../WRITING.md). Run when the user requests a library dependency review or update.
-For an application with exact pins, use [update-dependencies](../update-dependencies/SKILL.md).
+For an application with exact pins, use [update-application-dependencies](../update-application-dependencies/SKILL.md).
 
 Work from the library's uv root. Set `plugin` to the absolute plugin root two levels above this skill directory.
 Accept a local plugin path for testing. Read the project's instructions and use its required uv version, at least 0.13.8.

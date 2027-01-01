@@ -29,7 +29,7 @@ class Declaration:
 
     @property
     def name(self) -> str:
-        """Return the normalised distribution name."""
+        """Return the normalized distribution name."""
         return canonicalize_name(self.requirement.name)
 
     def report(self) -> dict[str, Any]:

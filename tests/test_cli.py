@@ -18,7 +18,7 @@ def test_command_help(command, capsys):
     assert f'dependency-update {command}' in capsys.readouterr().out
 
 
-@pytest.mark.parametrize('args', [[], ['unknown'], ['review', 'django', 'bump', '--max-update', 'patch']])
+@pytest.mark.parametrize('args', [[], ['unknown'], ['review', 'django', 'next', '--max-update', 'patch']])
 def test_invalid_command(args, capsys):
     with pytest.raises(SystemExit) as result:
         main(args)

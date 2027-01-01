@@ -12,7 +12,7 @@ from python_update_clanker.library_changes import proposal
 from python_update_clanker.library_project import inspect_library, matrix
 from python_update_clanker.library_resolver import proposed_floors, resolve
 from python_update_clanker.library_verify import verify
-from python_update_clanker.update_dependencies import snapshot
+from python_update_clanker.update_application_dependencies import snapshot
 
 
 def selection(parser: argparse.ArgumentParser) -> None:

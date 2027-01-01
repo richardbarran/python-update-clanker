@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from python_update_clanker import update_dependencies as cli
+from python_update_clanker import update_application_dependencies as cli
 from python_update_clanker.cli import main
 
 
@@ -26,11 +26,11 @@ def proposal(offline_project, invoke):
 
     def make(target='1.1', **changes):
         review = dict(
-            schema_version='1.1',
+            schema_version='2.0',
             verdict='no_blockers',
             reason='Reviewed',
             package='alpha',
-            current_version='1.0',
+            locked_version='1.0',
             packages={'alpha': target},
             removed_packages=[],
             report='Update alpha',
@@ -51,7 +51,7 @@ def test_preview_then_apply(proposal, offline_project, invoke):
     assert result['auto_eligible']
     assert 'alpha==1.1' in result['diff']
     assert offline_project.snapshot() == before
-    assert invoke(*args, '--auto-accept', result['approval'])['status'] == 'applied'
+    assert invoke(*args, '--auto-approve', result['approval'])['status'] == 'applied'
     assert 'alpha==1.1' in cli.PROJECT.read_text()
     subprocess.run(['uv', 'lock', '--check'], check=True, capture_output=True)
     assert 'Stale' in invoke(*args, code=1)['reason']
@@ -118,7 +118,7 @@ def test_unexpected_companion_requires_manual_approval(proposal, offline_project
     assert not result['auto_eligible']
     assert 'beta' in result['diff']
     assert any('differ' in issue for issue in result['findings'])
-    invoke(*args, '--auto-accept', result['approval'], code=1)
+    invoke(*args, '--auto-approve', result['approval'], code=1)
     assert offline_project.snapshot() == before
     assert invoke(*args, '--approve', result['approval'])['status'] == 'applied'
 
@@ -130,7 +130,7 @@ def test_unexpected_companion_requires_manual_approval(proposal, offline_project
         {'verdict': 'technical_error'},
         {'report': ''},
         {'package': 'beta'},
-        {'current_version': '0.9'},
+        {'locked_version': '0.9'},
         {'packages': {'alpha': '1.2'}},
     ],
 )
@@ -145,7 +145,7 @@ def test_needs_review_cannot_auto_apply(proposal, invoke):
     args = proposal(verdict='needs_review')
     result = invoke(*args)
     assert not result['auto_eligible']
-    invoke(*args, '--auto-accept', result['approval'], code=1)
+    invoke(*args, '--auto-approve', result['approval'], code=1)
 
 
 def test_update_limit_rechecked(proposal, invoke):
@@ -207,7 +207,7 @@ def test_separate_companion_opt_in(offline_project, proposal, invoke):
     assert not invoke(*args)['auto_eligible']
     result = invoke(*args, '--allow-companions')
     assert result['auto_eligible'], result
-    invoke(*args, '--allow-companions', '--auto-accept', result['approval'])
+    invoke(*args, '--allow-companions', '--auto-approve', result['approval'])
 
 
 def test_changed_resolution_invalidates_approval(proposal, offline_project, invoke, monkeypatch):
@@ -216,8 +216,8 @@ def test_changed_resolution_invalidates_approval(proposal, offline_project, invo
     before = offline_project.snapshot()
     resolve = cli.resolve
 
-    def different_output(root, files, updated, upgrades):
-        after = resolve(root, files, updated, upgrades)
+    def different_output(root, files, updated, updates):
+        after = resolve(root, files, updated, updates)
         after[cli.LOCK] += b'\n# regenerated\n'
         return after
 

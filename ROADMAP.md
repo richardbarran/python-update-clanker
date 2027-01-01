@@ -4,8 +4,8 @@ Version 0.5.0 supports dependency updates for uv applications and lower-bound
 reviews for libraries. The next milestones cover naming, documentation and
 workflow coordination. A new skill for changing supported versions follows.
 
-For commands available today, see the [README](README.md). Names in the
-plan below describe the intended interfaces.
+For commands available today, see the [README](README.md). The table below
+shows how names changed since 0.5.0.
 
 ## 1. Agree on terminology and workflows
 
@@ -17,7 +17,7 @@ plan below describe the intended interfaces.
 
 ## 2. Refactor names without changing behavior
 
-| Current skill | Planned skill |
+| 0.5.0 skill | New skill |
 | --- | --- |
 | `upgrade-guide` | `maintain-project` |
 | `review-package-update` | `review-dependency-update` |
@@ -28,14 +28,14 @@ Keep `run-pyupgrade`, `run-django-upgrade`, `scan-deprecations`,
 
 - [ ] Align internal names, tests, help, messages and generated reports with
   the glossary. Keep external names such as uv's `--upgrade-package` exact.
-- [ ] Inventory callers, schema references and links. Decide how to support
-  existing callers before renaming public interfaces. Preserve JSON contracts
-  unless a change has an explicit migration plan.
-- [ ] Replace `bump` with `next`. Use `next`, `latest`, `next-compatible`,
-  `latest-compatible` and exact versions where applicable. Test selection,
-  defaults, policy limits and cooldowns separately from spelling changes.
-- [ ] Verify skill discovery, CLI examples and cross-references. Run the
-  [contributor checks](docs/contributing.md) and full test suite.
+- [x] Rename the three skills and update callers, references and schemas.
+  Replace `--auto-accept` with `--auto-approve`. Candidate JSON 3.0 and
+  review JSON 2.0 replace `current_version` with `locked_version`.
+  These are breaking changes. Regenerate saved reviews.
+- [x] Replace `bump` with `next`. Discovery supports `next` and `latest`.
+  Review supports `next`, `next-compatible`, `latest-compatible` (default)
+  and exact versions.
+- [ ] Verify skill discovery in both clients after installation.
 
 ## 3. Organize documentation around user goals
 
@@ -177,7 +177,7 @@ rules and [lockstep verification](docs/check-companion-changes.md).
    groups and extras. Queue each candidate or cooldown package once, even
    when its exact pin excludes the candidate. Report unsupported or conflicting
    inputs and skip current packages.
-4. Use [dependency review](docs/review-package-update.md) with next-compatible,
+4. Use [dependency review](docs/review-dependency-update.md) with next-compatible,
    the current lock and the configured ceiling. Assess release notes, project
    usage, resolver evidence, cooldowns and all companion changes.
 5. Show the report before applying anything. In manual mode ask for each

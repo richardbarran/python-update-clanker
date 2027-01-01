@@ -12,7 +12,7 @@ import pytest
 from jsonschema import Draft202012Validator
 from packaging.version import Version
 from python_update_clanker import list_candidates as cli
-from python_update_clanker import review_package_update as helper
+from python_update_clanker import review_dependency_update as helper
 from python_update_clanker.cli import main
 
 schema = json.loads(
@@ -164,7 +164,7 @@ class TestCandidates:
         (row,) = self.run_cli('--mode', 'latest', '--json')
         assert row['target'] == target
 
-    @pytest.mark.parametrize('mode', ['bump', 'latest'])
+    @pytest.mark.parametrize('mode', ['next', 'latest'])
     def test_no_allowed_upgrade(self, mode):
         self.offline.lock('alpha==1.0')
         with Path('pyproject.toml').open('a') as project:

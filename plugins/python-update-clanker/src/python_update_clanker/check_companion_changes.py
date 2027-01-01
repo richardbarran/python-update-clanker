@@ -1,4 +1,4 @@
-"""Check a reviewed uv lockstep upgrade without authorising or applying it."""
+"""Check a reviewed uv lockstep update without authorizing or applying it."""
 
 from __future__ import annotations
 
@@ -59,15 +59,15 @@ def unique_keys(items: list[tuple[str, Any]]) -> dict[str, Any]:
 def reviewed_versions(path: Path, name: str) -> tuple[dict[str, str], str, str]:
     """Validate the review and return the packages and shared version transition."""
     review = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=unique_keys)
-    schema = json.loads((SCHEMAS / 'review-package-update.json').read_text(encoding='utf-8'))
+    schema = json.loads((SCHEMAS / 'review-dependency-update.json').read_text(encoding='utf-8'))
     if not Draft202012Validator(schema).is_valid(review):
         raise ValueError('Invalid package review response.')
     if review['verdict'] != 'companion_changes_required':
         raise ValueError(f'Review verdict {review["verdict"]} is ineligible.')
     versions = review['packages']
     if review['package'] != name or name not in versions or len(versions) < 2 or review['removed_packages']:
-        raise ValueError('Expected the requested target and companion upgrades only.')
-    old, new = review['current_version'], versions[name]
+        raise ValueError('Expected the requested target and companion updates only.')
+    old, new = review['locked_version'], versions[name]
     if not old or Version(new) <= Version(old) or set(versions.values()) != {new}:
         raise ValueError('The review must specify one newer version for all packages.')
     return versions, old, new
@@ -91,14 +91,14 @@ def read_lock(data: bytes) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
 
 
 def fixed_fields(package: dict[str, Any]) -> tuple[dict[str, Any], set[str | tuple[str, str, int | None]]]:
-    """Collect metadata and artifact origins that must survive an upgrade."""
+    """Collect metadata and artifact origins that must survive an update."""
     # Distribution filenames, hashes and sizes vary with the release. Preserve
     # registry identity and reject a switch to an unexpected artifact host.
     fields = package.copy()
     fields.pop('version')
     source = fields['source']
     if set(source) != {'registry'} or not isinstance(source['registry'], str) or not source['registry']:
-        raise ValueError('Only registry upgrades are eligible.')
+        raise ValueError('Only registry updates are eligible.')
     files = fields.pop('wheels', [])
     if not isinstance(files, list):
         raise ValueError('Invalid wheel list.')
@@ -159,7 +159,7 @@ def check(name: str, baseline: Path, proposed: Path, review: Path) -> list[dict[
     for key in [name, *sorted(changed - {name})]:
         start, end = previous[key], following[key]
         if start.get('version') != old or end.get('version') != new:
-            raise ValueError(f'{key} does not match the reviewed lockstep upgrade.')
+            raise ValueError(f'{key} does not match the reviewed lockstep update.')
         if fixed_fields(start) != fixed_fields(end):
             raise ValueError(f'Source, markers or dependency metadata changed for {key}.')
         changes.append({'package': key, 'from': old, 'to': new})
@@ -167,7 +167,7 @@ def check(name: str, baseline: Path, proposed: Path, review: Path) -> list[dict[
 
 
 def execute(args: argparse.Namespace) -> int:
-    """Report companion eligibility without applying the upgrade."""
+    """Report companion eligibility without applying the update."""
     name = args.package
     changes = []
     try:

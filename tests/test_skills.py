@@ -28,12 +28,12 @@ def test_runtime_project_matches_plugin_versions():
 def test_dependency_skills_use_the_packaged_launcher():
     assert (PLUGIN / 'bin/dependency_update.py').is_file()
     for skill, commands in [
-        ('update-dependencies', ['baseline', 'list', 'direct', 'batch']),
+        ('update-application-dependencies', ['baseline', 'list', 'direct', 'batch']),
         (
             'update-library-dependencies',
             [f'library {step}' for step in ('inspect', 'matrix', 'candidates', 'minimums', 'propose', 'verify')],
         ),
-        ('review-package-update', ['review', 'check-companions']),
+        ('review-dependency-update', ['review', 'check-companions']),
     ]:
         instructions = (PLUGIN / 'skills' / skill / 'SKILL.md').read_text()
         for command in commands:

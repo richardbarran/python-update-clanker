@@ -15,17 +15,17 @@ class TestReviewSchema:
     def prepare(self):
         from jsonschema import Draft202012Validator
 
-        path = PLUGIN / 'schemas/review-package-update.json'
+        path = PLUGIN / 'schemas/review-dependency-update.json'
         schema = json.loads(path.read_text(encoding='utf-8'))
         Draft202012Validator.check_schema(schema)
         self.validator = Draft202012Validator(schema)
-        doc = (ROOT / 'docs/review-package-update.md').read_text(encoding='utf-8')
+        doc = (ROOT / 'docs/review-dependency-update.md').read_text(encoding='utf-8')
         self.examples = [json.loads(block) for block in re.findall(r'```json\n(.*?)\n```', doc, re.S)]
 
     def test_examples_cover_all_verdicts(self, subtests):
-        skill = (PLUGIN / 'skills/review-package-update/SKILL.md').read_text(encoding='utf-8')
+        skill = (PLUGIN / 'skills/review-dependency-update/SKILL.md').read_text(encoding='utf-8')
         assert '--json' in skill
-        assert '../../schemas/review-package-update.json' in skill
+        assert '../../schemas/review-dependency-update.json' in skill
         verdicts = self.validator.schema['properties']['verdict']['enum']
         assert sorted([example['verdict'] for example in self.examples]) == sorted(verdicts)
         for example in self.examples:
@@ -42,12 +42,12 @@ class TestReviewSchema:
             with subtests.test(missing=field):
                 assert not self.validator.is_valid({k: v for (k, v) in valid.items() if k != field})
         for change in (
-            {'schema_version': '2.0'},
+            {'schema_version': '1.1'},
             {'extra': True},
             {'reason': '  '},
             {'verdict': 'unknown'},
             {'report': ''},
-            {'current_version': 1},
+            {'locked_version': 1},
             {'packages': {}},
             {'packages': {'alpha': 2}},
             {'removed_packages': ['beta']},

@@ -1,4 +1,4 @@
-"""Review one published upgrade against a uv project."""
+"""Review one dependency update against a uv project."""
 
 from __future__ import annotations
 
@@ -97,21 +97,23 @@ def published_releases(name: str) -> Uploads:
     return versions
 
 
-def stable_upgrades(published: Iterable[Version], installed: Version) -> list[Version]:
+def stable_updates(published: Iterable[Version], locked_version: Version) -> list[Version]:
     """Select newer stable public versions in ascending order."""
     return sorted(
-        version for version in published if version > installed and not (version.is_prerelease or version.local)
+        version for version in published if version > locked_version and not (version.is_prerelease or version.local)
     )
 
 
 def target_version(value: str) -> Version | str:
     """Parse a selection mode or explicit release version."""
-    if value in ('bump', 'next-compatible'):
+    if value in ('next', 'next-compatible', 'latest-compatible'):
         return value
     try:
         return Version(value)
     except InvalidVersion as error:
-        raise argparse.ArgumentTypeError("expected 'bump', 'next-compatible', or a PEP 440 version") from error
+        raise argparse.ArgumentTypeError(
+            "expected 'next', 'next-compatible', 'latest-compatible', or a PEP 440 version"
+        ) from error
 
 
 def failed_resolution(resolved: subprocess.CompletedProcess[str], relaxed: list[str]) -> Compatibility:
@@ -158,7 +160,7 @@ def relax_target(project: TOMLDocument, name: str, version: Version) -> list[str
 
 
 def check_candidate(name: str, version: Version, python: str) -> Compatibility:
-    """Dry-run a uv upgrade and collect companion changes."""
+    """Dry-run a dependency update with uv and collect companion changes."""
     args = (
         'lock',
         '--dry-run',
@@ -214,46 +216,46 @@ def review(
     max_update: str | None = None,
 ) -> Review:
     """Evaluate candidate releases and collect notes up to the selected target."""
-    explicit = target is not None
+    explicit = target not in (None, 'latest-compatible')
     next_compatible = target == 'next-compatible'
     _, limits = pinned_project()
     configured = limits.get(name)
     if configured == 'patch' or max_update is None:
         max_update = configured
     lock = locked_environment()
-    installed = lock.registry_version(name)
-    if installed is None:
+    locked_version = lock.registry_version(name)
+    if locked_version is None:
         raise ValueError(f'No unique registry version of {name} is locked for this environment.')
     report: Review = {
         'package': name,
-        'locked_version': str(installed),
+        'locked_version': str(locked_version),
         'python': lock.markers['python_full_version'],
         'platform': lock.markers['sys_platform'],
         'releases': {},
     }
-    if isinstance(target, Version) and not within_limit(installed, target, max_update):
+    if isinstance(target, Version) and not within_limit(locked_version, target, max_update):
         report['status'] = 'invalid_target'
-        report['reason'] = f'{target} exceeds the {max_update} limit for {name} at {installed}.'
+        report['reason'] = f'{target} exceeds the {max_update} limit for {name} at {locked_version}.'
         return report
     published = published_releases(name)
-    stable = stable_upgrades(published, installed)
+    stable = stable_updates(published, locked_version)
     candidates: Iterable[Version]
     if isinstance(target, Version):
-        if target <= installed or target not in published:
+        if target <= locked_version or target not in published:
             report['status'] = 'invalid_target'
-            report['reason'] = f'{target} must be newer than {installed} and have a non-yanked PyPI file.'
+            report['reason'] = f'{target} must be newer than {locked_version} and have a non-yanked PyPI file.'
             return report
         candidates = [target]
     else:
-        eligible = [version for version in stable if within_limit(installed, version, max_update)]
+        eligible = [version for version in stable if within_limit(locked_version, version, max_update)]
         if not eligible:
-            report['status'] = 'no_next_release' if target == 'bump' else 'no_newer_release'
+            report['status'] = 'no_next_release' if target == 'next' else 'no_newer_release'
             if max_update:
                 report['reason'] = f'No newer stable release within the {max_update} limit for {name}.'
             return report
         if next_compatible:
             candidates = eligible
-        elif target == 'bump':
+        elif target == 'next':
             candidates = eligible[:1]
         else:
             candidates = reversed(eligible)

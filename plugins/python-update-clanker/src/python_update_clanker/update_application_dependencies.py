@@ -142,12 +142,12 @@ def change_pin(data: bytes, name: str, old: str, new: str) -> bytes:
 def read_review(data: bytes, name: str, target: str) -> dict[str, Any]:
     """Accept only a complete assessment of this specific proposed update."""
     review: dict[str, Any] = json.loads(data, object_pairs_hook=unique_keys)
-    schema = json.loads((SCHEMAS / 'review-package-update.json').read_bytes())
+    schema = json.loads((SCHEMAS / 'review-dependency-update.json').read_bytes())
     if not Draft202012Validator(schema).is_valid(review) or not review['report'].strip():
         raise ValueError('Invalid or incomplete review. Obtain a fresh assessment.')
     if review['verdict'] not in {'no_blockers', 'needs_review', 'companion_changes_required'}:
         raise ValueError(f'Cannot apply verdict {review["verdict"]}.')
-    if review['package'] != name or review['packages'].get(name) != target or not review['current_version']:
+    if review['package'] != name or review['packages'].get(name) != target or not review['locked_version']:
         raise ValueError('The assessment does not match the requested package and target.')
     if set(review['removed_packages']) & review['packages'].keys():
         raise ValueError('Contradictory package changes in the review.')
@@ -171,7 +171,7 @@ def diff(before: Files, after: Files) -> str:
 def compare(before: Files, after: Files, review: dict[str, Any], direct: set[str]) -> list[str]:
     """Identify discrepancies requiring manual approval of the full diff."""
     name = review['package']
-    old = review['current_version']
+    old = review['locked_version']
     target = review['packages'][name]
     settings, previous = read_lock(before[LOCK])
     updated, following = read_lock(after[LOCK])
@@ -210,7 +210,7 @@ def compare(before: Files, after: Files, review: dict[str, Any], direct: set[str
     return issues
 
 
-def resolve(root: Path, before: Files, updated: bytes, upgrades: list[str]) -> Files:
+def resolve(root: Path, before: Files, updated: bytes, updates: list[str]) -> Files:
     """Resolve the requested changes together in an isolated project copy."""
     if root.is_relative_to(Path.cwd()):
         raise ValueError('Scratch directory must be outside the application.')
@@ -226,7 +226,7 @@ def resolve(root: Path, before: Files, updated: bytes, upgrades: list[str]) -> F
         raise ValueError('Refusing to edit linked scratch files.')
     (root / PROJECT).write_bytes(updated)
     (root / LOCK).write_bytes(before[LOCK])
-    options = [part for package in upgrades for part in ('--upgrade-package', package)]
+    options = [part for package in updates for part in ('--upgrade-package', package)]
     uv_output('--directory', str(root), 'lock', *options)
     if (root / PROJECT).read_bytes() != updated:
         raise ValueError('Scratch declarations changed during resolution.')
@@ -264,7 +264,7 @@ def check_direct_pins(before: bytes, after: bytes, direct: set[str]) -> None:
         return sorted(records)
 
     if pins(before) != pins(after):
-        raise ValueError('Transitive refresh would change a direct pin or resolution markers.')
+        raise ValueError('Transitive dependency update would change a direct pin or resolution markers.')
 
 
 def direct_preview(
@@ -274,11 +274,11 @@ def direct_preview(
     name = distribution(args.package)
     raw = args.review.read_bytes()
     review = read_review(raw, name, args.target)
-    current = Version(review['current_version'])
+    current = Version(review['locked_version'])
     target = Version(args.target)
     if target <= current or target.is_prerelease or target.local or not within_limit(current, target, limits.get(name)):
         raise ValueError('Expected a newer stable release within the project policy.')
-    updated = change_pin(before[PROJECT], name, review['current_version'], args.target)
+    updated = change_pin(before[PROJECT], name, review['locked_version'], args.target)
     after = resolve(root, before, updated, [f'{name}=={target}'])
     issues = compare(before, after, review, direct)
     automatic = review['verdict'] == 'no_blockers' and not issues
@@ -321,10 +321,10 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     with TemporaryDirectory(prefix='clanker-', dir=parent if os.access(parent, os.W_OK) else None) as directory:
         root = Path(directory)
         if args.command == 'batch':
-            upgrades = transitive_names(before[LOCK], direct)
-            if not upgrades:
+            updates = transitive_names(before[LOCK], direct)
+            if not updates:
                 return {'status': 'unchanged'}
-            after = resolve(root, before, before[PROJECT], upgrades)
+            after = resolve(root, before, before[PROJECT], updates)
             check_direct_pins(before[LOCK], after[LOCK], direct)
             if after == before:
                 return {'status': 'unchanged'}
@@ -343,10 +343,10 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         'findings': issues,
         'diff': diff(before, after),
     }
-    if args.approve is not None or args.auto_accept is not None:
-        if approval != (args.approve if args.approve is not None else args.auto_accept):
+    if args.approve is not None or args.auto_approve is not None:
+        if approval != (args.approve if args.approve is not None else args.auto_approve):
             raise ValueError('The proposal changed. Preview again and request fresh approval.')
-        if args.auto_accept is not None and not automatic:
+        if args.auto_approve is not None and not automatic:
             raise ValueError('This proposal requires separate manual approval.')
         install(before, after)
         result['status'] = 'applied'

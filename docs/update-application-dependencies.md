@@ -1,16 +1,16 @@
 # Update a uv application
 
-Invoke `update-dependencies` from the consuming application's root. Use uv 0.13.8 or later,
+Invoke `update-application-dependencies` from the application's root. Use uv 0.13.8 or later,
 a current lockfile and [exact direct pins](exact-pins.md). The skill supports one application
 with static dependencies. It stops for workspaces and dynamic dependencies.
 
-Choose one upgrade per package or review successive compatible releases individually.
-Choose manual approval or opt in to automatic acceptance for this pass. The skill shows
+Choose one update per dependency or review successive compatible releases individually.
+Choose manual approval or opt in to automatic approval for this pass. The skill shows
 the assessment before applying a change. It revisits deferred versions for manual review
-after the initial pass. You can decline a later upgrade and keep earlier approvals.
+after the initial pass. You can decline a later update and keep earlier approvals.
 
-[Package limits](review-package-update.md#update-policies) and
-[uv cutoffs](review-package-update.md#release-cooldown) apply throughout.
+[Package limits](review-dependency-update.md#update-policies) and
+[uv cutoffs](review-dependency-update.md#release-cooldown) apply throughout.
 [Lockstep companion rules](check-companion-changes.md) require separate consent.
 A transitive batch always requires manual approval. The skill then syncs the test
 environment, runs the project suite and commits only approved edits when tests pass.
@@ -19,7 +19,7 @@ You can ask it to skip the commit. It never pushes.
 ## dependency-update CLI
 
 Use the skills for interactive reviews and approvals. For automation, set
-`plugin` to the absolute plugin root and run the launcher from the consuming
+`plugin` to the absolute plugin root and run the launcher from the target
 project. In a source checkout the plugin root is `plugins/python-update-clanker`.
 
 ```sh
@@ -36,11 +36,11 @@ that step if none is installed and downloads are enabled.
 | Command | Purpose |
 | --- | --- |
 | `list` | [Discover candidates](list-candidates.md) in Markdown or JSON |
-| `review` | Collect resolver and release evidence for the [review skill](review-package-update.md) |
-| `check-companions` | [Check eligibility](check-companion-changes.md) for a lockstep upgrade |
+| `review` | Collect resolver and release evidence for the [review skill](review-dependency-update.md) |
+| `check-companions` | [Check eligibility](check-companion-changes.md) for a lockstep update |
 | `baseline` | Capture the current project fingerprint |
 | `direct` | Preview or apply one reviewed direct update |
-| `batch` | Preview or apply a transitive refresh |
+| `batch` | Preview or apply a transitive dependency update |
 
 The first three commands replace the separate listing, review and companion
 scripts. The last three replace the corresponding update script subcommands.
@@ -50,7 +50,7 @@ evidence and leaves the assessment to the skill.
 
 ## Inspect a proposal from the command line
 
-Use an isolated checkout and follow the [review security guidance](review-package-update.md#security).
+Use an isolated checkout and follow the [review security guidance](review-dependency-update.md#security).
 The helper copies project files to a temporary directory. Local path dependencies and
 symlinks may still refer outside that copy. The copy does not isolate build code.
 
@@ -60,7 +60,7 @@ Set `plugin` to the absolute plugin root. Run the following before each review.
 python3 "$plugin/bin/dependency_update.py" baseline
 ```
 
-Save the returned `baseline` string. Obtain a fresh [JSON review](review-package-update.md)
+Save the returned `baseline` string. Obtain a fresh [JSON review](review-dependency-update.md)
 for the package and target. Save it outside the checkout. For example, to preview Django 5.2.11
 with that review and the saved baseline, run
 
@@ -74,13 +74,13 @@ The helper rejects ambiguous lock entries during direct reviews. Changes to othe
 versions, sources or marker coverage block application. Unexpected companion or metadata
 changes require manual review.
 
-For a separate transitive refresh, capture a fresh baseline and run
+For a separate transitive dependency update, capture a fresh baseline and run
 
 ```sh
 python3 "$plugin/bin/dependency_update.py" batch --baseline "$baseline"
 ```
 
-The batch excludes all direct declarations, even inactive extras and groups. It upgrades
+The batch excludes all direct declarations, even inactive extras and groups. It updates
 the remaining registry names together. It checks direct versions, sources and resolution
 markers and writes only the lockfile. An unchanged batch needs no approval.
 
@@ -93,5 +93,5 @@ Each replacement is atomic. An interrupted process or machine failure may leave 
 update. Keep the starting files until validation finishes.
 
 The helper does not authenticate the reviewer or collect consent. Only use fresh, trusted
-reviews. The [skill](../plugins/python-update-clanker/skills/update-dependencies/SKILL.md)
+reviews. The [skill](../plugins/python-update-clanker/skills/update-application-dependencies/SKILL.md)
 manages user decisions, testing and commits. Running the helper directly leaves those steps to you.

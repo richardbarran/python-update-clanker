@@ -6,21 +6,21 @@ For uv applications, dependency checks require [exact pins for all direct depend
 
 To find available updates without an agent, [list direct dependency candidates](docs/list-candidates.md) in Markdown or JSON.
 
-The dependency skills share the [`dependency-update` CLI](docs/update-dependencies.md#dependency-update-cli).
+The dependency skills share the [`dependency-update` CLI](docs/update-application-dependencies.md#dependency-update-cli).
 Run `python3 "$plugin/bin/dependency_update.py" --help` with `plugin` set to the absolute plugin root.
 
 ## Choose a skill
 
-### `upgrade-guide` — Find a starting point
+### `maintain-project` — Find a starting point
 
 Use this when planning an upgrade or returning to a project after a while. The guide explains which skills apply to your project and can coordinate mechanical rewrites when you ask it to run them.
 
-### `update-dependencies` — Update a uv application
+### `update-application-dependencies` — Update a uv application
 
-Review direct upgrades one at a time, then approve a separate batch of transitive changes.
-Choose manual approval or opt in to automatic acceptance for this pass.
+Review direct dependency updates one at a time, then approve a separate batch of transitive changes.
+Choose manual approval or opt in to automatic approval for this pass.
 The skill runs the project's tests before committing approved changes.
-See the [application update workflow](docs/update-dependencies.md).
+See the [application update workflow](docs/update-application-dependencies.md).
 
 ### `update-library-dependencies` — Update a published uv library
 
@@ -28,37 +28,37 @@ Confirm the Python and optional Django test matrix, review proposed lower bounds
 and test minimum and latest versions on each supported combination.
 See the [library workflow](docs/library.md). A lockfile is optional.
 
-### `review-package-update` — Review a dependency upgrade
+### `review-dependency-update` — Review a dependency update
 
 Dependency discovery and review require uv 0.13.8 or later and a current `uv.lock`.
 For pip-tools projects, [keep a separate installation of 0.4.7](docs/legacy-pip-tools.md).
 
 Give the skill a PyPI distribution name and an optional target.
 
-- `review-package-update django` looks for the latest stable upgrade uv can resolve under the project's declared constraints.
-- `review-package-update django bump` reviews the next stable release in version order, even if it conflicts with the lock.
-- `review-package-update django next-compatible --max-update patch` reviews the first stable patch release that resolves.
-- `review-package-update django 5.2.1` reviews that exact version if it is newer than the locked version and has a non-yanked PyPI file.
+- `review-dependency-update django` looks for the latest stable update uv can resolve under the project's declared constraints.
+- `review-dependency-update django next` reviews the next stable release in version order, even if it conflicts with the lock.
+- `review-dependency-update django next-compatible --max-update patch` reviews the first stable patch release that resolves.
+- `review-dependency-update django 5.2.1` reviews that exact version if it is newer than the locked version and has a non-yanked PyPI file.
 
-For `bump`, `next-compatible` and exact targets, the dry run can relax the requested package's version bounds. The report lists any resulting companion package changes with their versions. The skill reviews release notes for the requested package and offers to show them with the report.
+For `next`, `next-compatible` and exact targets, the dry run can relax the requested package's version bounds. The report lists any resulting companion package changes with their versions. The skill reviews release notes for the requested package and offers to show them with the report.
 
-Add `--json` to request a structured assessment from the skill. For example,
-use `review-package-update django 5.2.1 --json`. The response includes a verdict, proposed package changes, and a Markdown report.
-See the [response specification and examples](docs/review-package-update.md)
-and [JSON Schema](plugins/python-update-clanker/schemas/review-package-update.json).
+Add `--json` to request a structured review from the skill. For example,
+use `review-dependency-update django 5.2.1 --json`. The response includes a verdict, proposed package changes, and a Markdown report.
+See the [response specification and examples](docs/review-dependency-update.md)
+and [JSON Schema](plugins/python-update-clanker/schemas/review-dependency-update.json).
 
 If the skill cannot find release notes, the report explains why.
 
 Reviewing a package can run its build backend. See
-[security guidance for package reviews](docs/review-package-update.md#security).
+[security guidance for package reviews](docs/review-dependency-update.md#security).
 
-**uv projects only:** [Check pre-approved companion upgrades](docs/check-companion-changes.md)
+**uv projects only:** [Check pre-approved companion updates](docs/check-companion-changes.md)
 against a reviewed proposal and a scratch lockfile. The caller manages consent
 and applies the changes.
 
-#### Limit upgrades by package
+#### Limit updates by dependency
 
-In the consuming application’s `pyproject.toml`, set the largest update to
+In the application’s `pyproject.toml`, set the largest update to
 consider for each package. Unlisted packages have no update ceiling.
 
 ```toml
@@ -68,7 +68,7 @@ pillow = "minor"
 ```
 
 This keeps Django on its current major and minor, and Pillow on its current
-major. See [update policies](docs/review-package-update.md#update-policies).
+major. See [update policies](docs/review-dependency-update.md#update-policies).
 
 #### Optional release cooldown
 
@@ -82,7 +82,7 @@ exclude-newer = "3 days"
 
 Run `uv lock` after changing the setting. If migrating, remove the old
 `cooldown-hours` key and stop passing plugin cooldown flags.
-See [cooldown behaviour and uv settings](docs/review-package-update.md#release-cooldown).
+See [cooldown behaviour and uv settings](docs/review-dependency-update.md#release-cooldown).
 
 ### `run-pyupgrade` — Modernize Python source
 
@@ -126,7 +126,7 @@ codex plugin marketplace add richardbarran/python-update-clanker
 codex plugin add python-update-clanker@python-maintenance
 ```
 
-Open Codex in the target checkout and type `$` to choose a skill, for example `python-update-clanker:upgrade-guide`.
+Open Codex in the target checkout and type `$` to choose a skill, for example `python-update-clanker:maintain-project`.
 
 ### Claude Code
 
@@ -135,7 +135,7 @@ claude plugin marketplace add richardbarran/python-update-clanker
 claude plugin install python-update-clanker@python-maintenance
 ```
 
-Open Claude Code in the target checkout. Type `/` and select a skill, for example `/python-update-clanker:upgrade-guide`.
+Open Claude Code in the target checkout. Type `/` and select a skill, for example `/python-update-clanker:maintain-project`.
 
 ## Update the plugin
 

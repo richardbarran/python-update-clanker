@@ -1,11 +1,11 @@
-# Pre-approved companion upgrades
+# Pre-approved companion updates
 
 For uv applications, dependency checks require [exact pins for all direct dependencies](exact-pins.md).
 
 **Only uv projects with a uv.lock file are supported.**
 
 A package such as `psycopg[binary]` can require a matching release of
-`psycopg-binary`. Add a rule to the consuming project's trusted
+`psycopg-binary`. Add a rule to the project's trusted
 `pyproject.toml` when you want to allow that pair to move together.
 
 ```toml
@@ -20,7 +20,7 @@ are normalised. Empty lists, wildcards, duplicate names after normalisation
 and self-references invalidate the configuration. Unchanged companions
 do not have to participate.
 
-Pre-approval cannot override [package limits](review-package-update.md#update-policies).
+Pre-approval cannot override [package limits](review-dependency-update.md#update-policies).
 The checker revalidates the requested package and each reviewed companion
 against the current limits before accepting a lockstep change.
 
@@ -30,10 +30,10 @@ The checker evaluates eligibility only. It never prompts, installs packages,
 runs a resolver or edits files. The calling workflow must handle consent and
 apply the update.
 
-1. Obtain explicit auto-accept consent for this pass. Keep a separate copy of
+1. Obtain explicit permission for automatic approval for this pass. Keep a separate copy of
    the working uv.lock and retain the trusted project configuration from the
    start of the review. Repeat the snapshot for each new proposal.
-2. Run [review-package-update](review-package-update.md) with `--json`.
+2. Run [review-dependency-update](review-dependency-update.md) with `--json`.
    Confirm the requested package and intended target, and display the complete
    report, including both old and new versions for every change. Only a
    `companion_changes_required` verdict can use this rule. Keep the existing
@@ -62,7 +62,7 @@ python3 "$plugin/bin/dependency_update.py" check-companions psycopg \
 
 ## Verification limits
 
-The checker validates the [review 1.1 response](../plugins/python-update-clanker/schemas/review-package-update.json)
+The checker validates the [review 2.0 response](../plugins/python-update-clanker/schemas/review-dependency-update.json)
 and compares the working lock byte for byte with the saved baseline. It
 compares parsed baseline and scratch locks against the exact set of reviewed
 package names and destination versions. Every participating package must
@@ -72,7 +72,7 @@ that exact pin in `requires-dist` or `requires-dev`. All other
 package entries and top-level lock settings must remain unchanged.
 
 Version 1 of the checker conservatively declines ambiguous pins, additions,
-removals, non-registry upgrades, changed registries or artifact origins,
+removals, non-registry updates, changed registries or artifact origins,
 changed markers and other changes to dependency metadata. Release-specific
 filenames, hashes and sizes can change. The review does not authenticate
 artifacts or verify companion release notes independently. Use a fresh,

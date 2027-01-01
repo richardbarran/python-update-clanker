@@ -27,17 +27,17 @@ the review skill for compatibility and release notes.
 
 ## Selection and output
 
-Both modes apply the project’s [package limits](review-package-update.md#update-policies)
+Both modes apply the project’s [package limits](review-dependency-update.md#update-policies)
 before checking release dates. When a limit excludes every newer stable
 release, the row is `up_to_date` with an explanation in `reason`.
 
-The default bump mode selects the next stable release. Latest mode selects
+The default `next` mode selects the next stable release. `latest` selects
 the newest stable release outside cooldown, or reports the newest as deferred
 if all are too recent. Both skip yanked files and local versions.
 
 ## Cutoffs and JSON migration
 
-Use uv 0.13.8 or later. Configure [native release cutoffs](review-package-update.md#release-cooldown)
+Use uv 0.13.8 or later. Configure [native release cutoffs](review-dependency-update.md#release-cooldown)
 and refresh the lock with `uv lock`. The export checks that the lock is current.
 Discovery uses the global and per-package settings in `uv.lock`, including
 absolute cutoffs and exemptions. It measures relative durations at one UTC
@@ -50,11 +50,13 @@ and the earliest file may be incompatible with the application. Review both
 `candidate` and `cooldown` rows with `next-compatible` to let uv resolve
 against its actual indexes and supported environments.
 
-Candidate JSON **2.0** removes the top-level `cooldown_hours`. Read each
+Candidate JSON **3.0** and dependency review JSON **2.0** rename
+`current_version` to `locked_version`. Candidate mode `next` replaces `bump`.
+
+Candidate JSON **2.0** removed the top-level `cooldown_hours`. Read each
 row’s `exclude_newer` instead. It contains the lock-derived UTC timestamp or
 `null` when no lock cutoff applies to that package. Update validators and
-remove `--cooldown-hours` before upgrading. The package review response
-remains at version 1.1.
+remove `--cooldown-hours` before upgrading.
 
 The [JSON schema](../plugins/python-update-clanker/schemas/list-candidates.json)
 defines the machine-readable report. The within_constraints field describes

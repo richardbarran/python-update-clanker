@@ -76,7 +76,7 @@ def pinned_project() -> tuple[dict[str, Any], dict[str, str]]:
         raise ValueError(
             'Replace [tool.python-update-clanker].cooldown-hours with [tool.uv].exclude-newer '
             '(for example, "3 days") and run uv lock. See '
-            'https://github.com/richardbarran/python-update-clanker/blob/main/docs/review-package-update.md#release-cooldown'
+            'https://github.com/richardbarran/python-update-clanker/blob/main/docs/review-dependency-update.md#release-cooldown'
         )
     limits = update_limits(settings)
     problems = []

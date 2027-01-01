@@ -1,9 +1,9 @@
 ---
-name: review-package-update
-description: Review the next stable release (bump), the next compatible release, an exact version, or the latest compatible PyPI upgrade for a package locked in a uv project. Return Markdown or a structured assessment with --json. Check dependency resolution and upstream release notes for changes that could break project code.
+name: review-dependency-update
+description: Review the next stable release (next), the next compatible release, an exact version, or the latest compatible PyPI update for a package locked in a uv project. Return Markdown or a structured review with --json. Check dependency resolution and upstream release notes for changes that could break project code.
 ---
 
-# Review a package update
+# Review a dependency update
 
 Read and follow the [plugin writing rules](../../WRITING.md) for all user-facing prose.
 
@@ -12,8 +12,8 @@ Python helper, which always emits evidence for your assessment. In JSON mode,
 apply the response rules below even on early exits. Do not ask questions,
 offer follow-up help, or make changes.
 
-Omit the target to find the latest stable upgrade that uv can resolve under
-the project's declared constraints. Pass `bump` for the next stable release in version order,
+Pass `latest-compatible` or omit the target to find the latest stable update that uv can resolve under
+the project's declared constraints. Pass `next` for the next stable release in version order,
 `next-compatible` for the earliest stable release that resolves, or an exact newer PEP 440
 version published on PyPI with a non-yanked file. These targets relax bounds that
 exclude the candidate version on the requested package for the dry run.
@@ -22,7 +22,7 @@ With `next-compatible`, `--max-update patch` keeps the current major and minor, 
 Both ceilings keep the current version epoch. The helper applies the project’s
 `[tool.python-update-clanker.allowed-updates]` limits to every mode, including
 exact targets. The stricter of the project and command-line limits wins.
-Relay validation errors and explain any ceiling that rules out an upgrade.
+Relay validation errors and explain any ceiling that rules out an update.
 Do not change the project policy to obtain a proposal.
 
 Check the target project's instructions, dependency documentation, configuration,
@@ -107,7 +107,7 @@ to a bundled binary, assess that risk even when the binary moves in lockstep.
 ## Write the assessment
 
 Give a concise one-sentence reason. Write a self-contained Markdown report
-suitable for a merge request. Summarize the upgrade and changelog, cite sources
+suitable for a merge request. Summarize the update and changelog, cite sources
 and affected code paths, and explain risks, limitations and required actions.
 Include the assessed interpreter, platform, lockfile and resolution outcome.
 Report any relaxed requirements and list every companion change in the
@@ -133,14 +133,14 @@ or version anchor.
 ## JSON mode
 
 With `--json`, return exactly one object matching the plugin's
-[response schema](../../schemas/review-package-update.json). No code fences
+[response schema](../../schemas/review-dependency-update.json). No code fences
 or surrounding prose. Escape Markdown newlines as JSON string escapes.
 
-- Set `schema_version` to `"1.1"`. Use the exact `verdict` above and a
+- Set `schema_version` to `"2.0"`. Use the exact `verdict` above and a
   non-empty `reason` suitable for logs and notifications.
 - Use canonical PyPI names throughout (lowercase, replacing runs of dots,
   underscores and hyphens with a hyphen). Set `package` to the requested name.
-- Use the unique non-null baseline version for `current_version`, otherwise
+- Use the unique non-null baseline version for `locked_version`, otherwise
   null.
 - Build `packages` from the valid target and every companion change.
   Map names to version strings using the proposed `to` values.

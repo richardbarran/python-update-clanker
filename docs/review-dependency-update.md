@@ -1,16 +1,16 @@
-# Package update review JSON format 1.1
+# Dependency update review JSON format 2.0
 
 For uv applications, dependency checks require [exact pins for all direct dependencies](exact-pins.md).
 
-Use the [review-package-update skill](../plugins/python-update-clanker/skills/review-package-update/SKILL.md)
+Use the [review-dependency-update skill](../plugins/python-update-clanker/skills/review-dependency-update/SKILL.md)
 in the target checkout. Use your agent's skill invocation syntax with these arguments.
 
 ```text
-review-package-update PACKAGE [TARGET] [--max-update {patch,minor}] [--json]
+review-dependency-update PACKAGE [TARGET] [--max-update {patch,minor}] [--json]
 ```
 
-- Omit `TARGET` for the latest stable upgrade allowed by the project's constraints.
-- Use `bump` for the next stable release, even if it conflicts.
+- Use `latest-compatible` or omit `TARGET` for the latest stable update allowed by the project's constraints.
+- Use `next` for the next stable release, even if it conflicts.
 - Use `next-compatible` for the earliest stable release that resolves. Add
   `--max-update patch` to stay within the current major and minor or
   `--max-update minor` to stay within the current major. Both ceilings keep
@@ -18,7 +18,7 @@ review-package-update PACKAGE [TARGET] [--max-update {patch,minor}] [--json]
 - Supply an exact newer PEP 440 version for a specific release. PyPI must have
   at least one non-yanked file for it.
 
-For example, `review-package-update django 5.2.3 --json` requests one JSON
+For example, `review-dependency-update django 5.2.3 --json` requests one JSON
 object without code fences or commentary. Omit `--json` for interactive Markdown.
 The Python helper supplies resolver and release evidence to the skill.
 Calling it directly skips the project impact assessment.
@@ -48,10 +48,10 @@ Both limits preserve the version epoch. They apply to the requested package
 in every mode. A stricter `--max-update` narrows `next-compatible`. It cannot
 widen the project limit. An exact target outside the limit returns
 `invalid_target` before resolution. If no eligible stable release remains,
-the helper returns `no_next_release` for `bump` or `no_newer_release` otherwise.
+the helper returns `no_next_release` for `next` or `no_newer_release` otherwise.
 
 Limits guide plugin selection. They do not change uv’s dependency constraints
-or authorise updates. Keep [exact direct pins](exact-pins.md) and review any
+or authorize updates. Keep [exact direct pins](exact-pins.md) and review any
 companion changes separately.
 
 ## Scope
@@ -64,7 +64,7 @@ installing the candidate into the project environment.
 - For uv, the resolver checks the lock across the declared Python range.
   Every mode checks the locked versions across all dependency groups and extras.
   The reader uses the same in-memory `pylock.toml` export as candidate discovery.
-  It evaluates markers for the consuming interpreter and requires one active registry pin.
+  It evaluates markers for the project interpreter and requires one active registry pin.
   If uv cannot export them together, the review reports a technical error
   with the uv diagnostic.
 - In uv projects every review temporarily relaxes the requested direct pin.
@@ -90,7 +90,7 @@ without a token. If notes are still missing, it looks for a changelog in the
 target version's source archive on PyPI. It reads the archive without
 extracting files or running code. The report explains any remaining gaps.
 
-For uv projects only, a caller can [check pre-approved companion upgrades](check-companion-changes.md)
+For uv projects only, a caller can [check pre-approved companion updates](check-companion-changes.md)
 after the review. The review verdict and JSON schema stay the same.
 
 ## Security
@@ -166,9 +166,9 @@ fails and uv explicitly reports filtering by `exclude-newer`, the helper
 returns the diagnostic as a cooldown reason. A generic conflict alone does
 not establish that a release was filtered.
 
-- With no target, try stable releases from newest to oldest.
+- With `latest-compatible` or no target, try stable releases from newest to oldest.
 - With `next-compatible`, try them from oldest to newest within the ceiling.
-- With `bump` or an exact version, check only the requested release.
+- With `next` or an exact version, check only the requested release.
 
 Automatic searches continue past deferred versions. If none resolves, report
 the first deferred target in search order when one exists. A deferred review
@@ -177,17 +177,17 @@ For a fixed cutoff, waiting will not make a later upload eligible.
 
 ## Response fields
 
-The plugin maintains the [JSON Schema](../plugins/python-update-clanker/schemas/review-package-update.json)
+The plugin maintains the [JSON Schema](../plugins/python-update-clanker/schemas/review-dependency-update.json)
 independently of its release version. All eight fields are required. No extra
 fields are allowed.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `schema_version` | string | Exactly `"1.1"` for this contract. |
+| `schema_version` | string | Exactly `"2.0"` for this contract. |
 | `verdict` | string | One of the seven outcomes below. |
 | `reason` | string | One non-empty sentence suitable for notifications or logs. Identify the specific outcome or failure. |
 | `package` | string | Requested distribution name in canonical PyPI form. |
-| `current_version` | string or null | Current registry version in uv.lock. Use null if unknown or ambiguous. |
+| `locked_version` | string or null | Current registry version in uv.lock. Use null if unknown or ambiguous. |
 | `packages` | object | Map package names to proposed version strings. |
 | `removed_packages` | array | Unique package names proposed for removal. Use `[]` for none. |
 | `report` | string | Self-contained Markdown for a merge request. Only `cooldown`, `technical_error` and `invalid_target` allow an empty string. |
@@ -196,7 +196,7 @@ Use lowercase names. Replace each run of dots, underscores or hyphens with
 one hyphen. Keep version strings intact.
 
 Include the requested package whenever a valid target is known, even if
-resolution fails. Include companion additions, upgrades and downgrades.
+resolution fails. Include companion additions, updates and downgrades.
 Omit unchanged companions. Use `{}` when there is no valid proposal.
 Keep removals separate. A proposed version alone does not establish compatibility.
 
@@ -213,7 +213,7 @@ excluding skipped candidates when a later choice succeeds.
 | 4 | `cannot_install` | Python or dependency conflict, no compatible release, confirmed project break, or required notes unavailable after independent checks. | Notify a developer. |
 | 5 | `needs_review` | Unclear scope, uncertain compatibility or impact, or divergent proposals. | Request the specific check in the report. |
 | 6 | `companion_changes_required` | Review passed and another package must change, including an addition or removal. | Decide how to review the companion changes. |
-| 7 | `no_blockers` | Resolution and impact review passed for an independent upgrade. | Open an MR with the report. |
+| 7 | `no_blockers` | Resolution and impact review passed for an independent update. | Open an MR with the report. |
 
 A failed lookup that prevents verification is a technical error. If completed
 checks establish that release notes are missing, use `cannot_install`.
@@ -222,7 +222,7 @@ An explicitly empty changelog entry can still be assessed.
 ### Report contents
 
 Follow the [plugin writing rules](../plugins/python-update-clanker/WRITING.md).
-Summarize the upgrade and relevant changelog entries. Cite upstream sources
+Summarize the update and relevant changelog entries. Cite upstream sources
 and project paths. Separate confirmed findings from risks and required actions.
 Include the interpreter, platform, files, resolution outcomes and relaxed
 constraints. List previous and proposed companion versions, additions and
@@ -230,8 +230,9 @@ removals. Identify unreviewed changes and any limits on the assessment.
 
 ## Calling applications
 
-Version 1.1 adds the `cooldown` verdict without changing the eight fields.
-Update 1.0 validators and verdict handling before consuming 1.1 responses.
+Version 2.0 renames `current_version` to `locked_version`. Update validators
+and callers together. Generate a fresh review before applying changes.
+Callers migrating from 1.0 must also handle the `cooldown` verdict added in 1.1.
 
 A Python script or other caller can use any agent that can execute the skill.
 If supported, supply the plugin schema to constrain generation. Extract the
@@ -245,15 +246,15 @@ such failures separately from a valid `technical_error` verdict.
 
 These fictional assessments use abbreviated reports.
 
-### Independent upgrade
+### Independent update
 
 ```json
 {
-  "schema_version": "1.1",
+  "schema_version": "2.0",
   "verdict": "no_blockers",
   "reason": "Alpha 1.1 resolves independently and the changed API is unused.",
   "package": "alpha",
-  "current_version": "1.0",
+  "locked_version": "1.0",
   "packages": {"alpha": "1.1"},
   "removed_packages": [],
   "report": "## Alpha 1.1\n\nThe [release notes](https://example.org/alpha/1.1) describe a new parser option. The calls in `app/parser.py` use the default.\n\nThe uv.lock check passed on Linux with Python 3.12."
@@ -264,11 +265,11 @@ These fictional assessments use abbreviated reports.
 
 ```json
 {
-  "schema_version": "1.1",
+  "schema_version": "2.0",
   "verdict": "companion_changes_required",
   "reason": "Alpha 2.0 requires Beta 2.0 and removes Gamma.",
   "package": "alpha",
-  "current_version": "1.0",
+  "locked_version": "1.0",
   "packages": {"alpha": "2.0", "beta": "2.0"},
   "removed_packages": ["gamma"],
   "report": "## Companion changes\n\n- Beta changes from 1.0 to 2.0.\n- Gamma 1.2 is removed.\n\nReview these changes separately."
@@ -279,11 +280,11 @@ These fictional assessments use abbreviated reports.
 
 ```json
 {
-  "schema_version": "1.1",
+  "schema_version": "2.0",
   "verdict": "needs_review",
   "reason": "The impact of an Alpha API change needs verification.",
   "package": "alpha",
-  "current_version": "1.0",
+  "locked_version": "1.0",
   "packages": {"alpha": "1.1"},
   "removed_packages": [],
   "report": "## Check the Alpha API\n\nConfirm whether the application relies on the changed default."
@@ -294,11 +295,11 @@ These fictional assessments use abbreviated reports.
 
 ```json
 {
-  "schema_version": "1.1",
+  "schema_version": "2.0",
   "verdict": "cannot_install",
   "reason": "No release notes are available for Alpha 1.1.",
   "package": "alpha",
-  "current_version": "1.0",
+  "locked_version": "1.0",
   "packages": {"alpha": "1.1"},
   "removed_packages": [],
   "report": "## Blocker\n\nThe upstream changelog, release page and source archive omit Alpha 1.1. The impact remains unknown."
@@ -309,11 +310,11 @@ These fictional assessments use abbreviated reports.
 
 ```json
 {
-  "schema_version": "1.1",
+  "schema_version": "2.0",
   "verdict": "technical_error",
   "reason": "Refresh the stale uv.lock file before reviewing Alpha.",
   "package": "alpha",
-  "current_version": null,
+  "locked_version": null,
   "packages": {},
   "removed_packages": [],
   "report": ""
@@ -324,26 +325,26 @@ These fictional assessments use abbreviated reports.
 
 ```json
 {
-  "schema_version": "1.1",
+  "schema_version": "2.0",
   "verdict": "invalid_target",
   "reason": "The project already pins Alpha 1.1.",
   "package": "alpha",
-  "current_version": "1.1",
+  "locked_version": "1.1",
   "packages": {},
   "removed_packages": [],
   "report": ""
 }
 ```
 
-### Deferred upgrade
+### Deferred update
 
 ```json
 {
-  "schema_version": "1.1",
+  "schema_version": "2.0",
   "verdict": "cooldown",
   "reason": "uv excluded Alpha 2.0 because it was uploaded after the cutoff.",
   "package": "alpha",
-  "current_version": "1.0",
+  "locked_version": "1.0",
   "packages": {"alpha": "2.0"},
   "removed_packages": [],
   "report": ""

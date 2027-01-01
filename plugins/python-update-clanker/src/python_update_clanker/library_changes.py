@@ -13,11 +13,11 @@ import tomlkit
 from packaging.requirements import Requirement
 from packaging.version import Version
 
-from python_update_clanker import update_dependencies as updates
+from python_update_clanker import update_application_dependencies as updates
 from python_update_clanker.library_project import Declaration
 from python_update_clanker.library_resolver import Plan
 from python_update_clanker.release_notes import release_notes
-from python_update_clanker.review_package_update import published_releases
+from python_update_clanker.review_dependency_update import published_releases
 from python_update_clanker.uv_pins import direct_groups
 
 

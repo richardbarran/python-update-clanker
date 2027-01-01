@@ -1,4 +1,4 @@
-"""List direct dependency upgrades without resolving or installing dependencies."""
+"""List direct dependency updates without resolving or installing dependencies."""
 
 from __future__ import annotations
 
@@ -16,8 +16,8 @@ from packaging.specifiers import SpecifierSet
 from packaging.utils import canonicalize_name
 from packaging.version import Version
 
-from python_update_clanker import review_package_update as reviewer
-from python_update_clanker.review_package_update import stable_upgrades
+from python_update_clanker import review_dependency_update as reviewer
+from python_update_clanker.review_dependency_update import stable_updates
 from python_update_clanker.uv_cutoffs import Cutoffs
 from python_update_clanker.uv_export import locked_environment
 from python_update_clanker.uv_pins import direct_groups, pinned_project, update_type, within_limit
@@ -25,7 +25,7 @@ from python_update_clanker.uv_pins import direct_groups, pinned_project, update_
 
 class Candidate(TypedDict, total=False):
     package: str
-    current_version: str | None
+    locked_version: str | None
     target: str | None
     target_uploaded_at: str | None
     exclude_newer: str | None
@@ -91,16 +91,21 @@ def first_upload(
 
 
 def select(
-    row: Candidate, current: Version, constraints: SpecifierSet, mode: str, cutoff: datetime | None, limit: str | None
+    row: Candidate,
+    locked_version: Version,
+    constraints: SpecifierSet,
+    mode: str,
+    cutoff: datetime | None,
+    limit: str | None,
 ) -> Candidate:
     """Choose the first eligible release or report the first deferred release."""
     name = row['package']
     published = reviewer.published_releases(name)
-    versions = stable_upgrades(published, current)
+    versions = stable_updates(published, locked_version)
     if not versions:
         return row | {'status': 'up_to_date'}
     if limit:
-        versions = [version for version in versions if within_limit(current, version, limit)]
+        versions = [version for version in versions if within_limit(locked_version, version, limit)]
         if not versions:
             return row | {
                 'status': 'up_to_date',
@@ -125,7 +130,7 @@ def select(
         'reason': reason,
         'target': str(target),
         'target_uploaded_at': uploaded.isoformat() if uploaded else None,
-        'update_type': update_type(current, target),
+        'update_type': update_type(locked_version, target),
         'within_constraints': constraints.contains(target),
     }
 
@@ -135,11 +140,11 @@ def candidates(args: argparse.Namespace) -> Iterator[Candidate]:
     project, limits = pinned_project()
     packages = list(discover(project))
     cutoffs = Cutoffs.from_lock()
-    for name, declarations, current in packages:
+    for name, declarations, locked_version in packages:
         cutoff = cutoffs.for_package(name)
         row: Candidate = dict(
             package=name,
-            current_version=None,
+            locked_version=None,
             target=None,
             target_uploaded_at=None,
             exclude_newer=cutoff.isoformat() if cutoff else None,
@@ -153,12 +158,12 @@ def candidates(args: argparse.Namespace) -> Iterator[Candidate]:
             detail = ', '.join(str(req.specifier) for req in declarations)
             yield row | {'status': 'conflict', 'reason': f'Conflicting declarations ({detail}).'}
             continue
-        if current is None or any(req.url for req in declarations):
+        if locked_version is None or any(req.url for req in declarations):
             yield row | {'status': 'unsupported', 'reason': 'No unique exact registry pin.'}
             continue
-        row['current_version'] = str(current)
+        row['locked_version'] = str(locked_version)
         try:
-            yield select(row, current, bounds, args.mode, cutoff, limits.get(name))
+            yield select(row, locked_version, bounds, args.mode, cutoff, limits.get(name))
         except (ValueError, OSError, HTTPException, KeyError, TypeError) as error:
             yield row | {'status': 'technical_error', 'reason': str(error)}
 
@@ -175,7 +180,7 @@ def markdown(report: dict[str, Any]) -> None:
             row[key]
             for key in (
                 'package',
-                'current_version',
+                'locked_version',
                 'target',
                 'update_type',
                 'within_constraints',
@@ -200,7 +205,7 @@ def execute(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         results = list(candidates(args))
     except (ValueError, OverflowError, OSError, subprocess.SubprocessError, tomlkit.exceptions.TOMLKitError) as error:
         parser.error(str(error))
-    report = dict(schema_version='2.0', mode=args.mode, results=results)
+    report = dict(schema_version='3.0', mode=args.mode, results=results)
     if args.json:
         print(json.dumps(report, indent=2))
     else:
