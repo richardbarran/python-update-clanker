@@ -2,7 +2,7 @@
 
 Version 0.5.0 supports dependency updates for uv applications and lower-bound
 reviews for libraries. The current checkout adds workflow coordination and
-read-only migration planning. Applying version changes remains manual.
+migration planning with manually approved version changes.
 
 For commands available today, see the [README](README.md). The table below
 shows how names changed since 0.5.0.
@@ -44,7 +44,7 @@ Keep `run-pyupgrade`, `run-django-upgrade`, `scan-deprecations`,
   maintenance. Explain how to choose a workflow for a hybrid project.
 - [x] Separate individual skill instructions from configuration, CLI and
   review format references. Check existing links after moving documents.
-- [x] Document the manual compatibility transition until the new skill ships.
+- [x] Document the compatibility transition and approval steps.
 
 ## 4. Coordinate maintenance with `maintain-project`
 
@@ -63,35 +63,30 @@ Keep `run-pyupgrade`, `run-django-upgrade`, `scan-deprecations`,
 5. Verify the result and summarize completed, skipped, deferred and blocked
    work. Identify where to resume after an interruption.
 
-Routine maintenance ends here. For an application upgrade, guide the developer
-through the manual transition until milestones 5 and 6 are complete.
+Routine maintenance ends here. For an application upgrade, coordinate one
+approved version change at a time.
 
 ## 5. Introduce `change-supported-versions` in planning mode
 
 Start with read-only planning for single uv applications, with or without Django.
 
-- [x] Identify supported versions, development and production interpreters,
-  CI matrices, tool settings, dependency constraints and deployment requirements.
-  Explain differences before treating them as inconsistencies.
-- [x] Accept explicit targets or research release support, compatibility and
-  project constraints. Recommend a migration path, including intermediate
-  versions where needed. Let the developer choose the support policy.
-- [x] Report affected files, dependency conflicts, external work, uncertainties
-  and validation steps.
-- [ ] Trial the plan on real applications before enabling edits.
+- [x] Compare support requirements, development settings, tox and GitHub Actions.
+- [x] Evaluate explicit targets or recommend a migration path with supporting evidence.
+- [x] Report affected files, dependency conflicts, uncertainties and validation steps.
 
 ## 6. Apply agreed changes to supported versions
 
-- [ ] Preview changes to Python requirements, `.python-version`, Django pins,
-  tooling, local environment configuration, CI and documentation as applicable.
-- [ ] Resolve the transition in isolation. Review additions, removals,
-  downgrades and updates together. Preserve unrelated edits and existing
-  approval requirements. Test failure recovery before enabling writes.
-- [ ] Apply approved changes and verify the interpreter, lockfile and test
-  environment. Report compatibility fixes still needed. Establish a valid
-  lockfile before resuming routine dependency updates.
-- [ ] Report external deployment work separately. Leave infrastructure
-  repositories, production deployment and library support matrix edits out of scope.
+- [x] Retain read-only planning and limit changes to one uv application.
+- [x] Preview Python and Django settings, Ruff, mypy, tox, GitHub Actions
+  and README edits. Require manual approval for each stage.
+- [x] Use native uv commands to resolve, review and synchronize with minimal
+  dependency changes. Leave environment management to uv.
+- [x] Verify versions and project checks. Preserve failed application changes
+  for investigation. Commit validated changes unless the developer opts out.
+- [x] Update the coordinator, documentation and tests.
+- [ ] Trial planning and application with real Python and Django applications.
+
+Exclude Docker, provisioning, deployment, other CI systems and library support matrices.
 
 ## 7. Coordinate the complete application upgrade
 
@@ -111,7 +106,7 @@ Run trials throughout development and repeat full workflows before release.
 - [ ] Verify direct reviews, separate batch approval, tests and commit behavior
   in a real application. These trials remain outstanding from the earlier roadmap.
 - [ ] Exercise routine maintenance, Python-only, Django-only, combined and
-  staged upgrades, including projects with external deployment configuration.
+  staged upgrades, including projects with tox and GitHub Actions matrices.
 - [ ] Check dependency conflicts, existing test failures, interrupted runs and
   projects requiring no changes. Document limitations and recovery steps.
 

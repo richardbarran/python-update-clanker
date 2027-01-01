@@ -1,6 +1,6 @@
 ---
 name: maintain-project
-description: Explain available skills, coordinate routine Python application maintenance, or guide an application upgrade across a manual Python or Django version change. Resume interrupted work from verified results.
+description: Explain available skills, coordinate routine Python application maintenance, or guide an application upgrade through approved Python or Django version changes. Resume interrupted work from verified results.
 disable-model-invocation: true
 ---
 
@@ -25,6 +25,10 @@ or running Django rewrites. A sibling project using Django is insufficient.
 - **Orientation or planning.** Explain applicable skills, the proposed order,
   missing prerequisites and decisions. For an unspecified goal, start here.
   Stop before running tools that rewrite code, resolve dependencies or run tests.
+- **Version change only.** Follow
+  [change-supported-versions](../change-supported-versions/SKILL.md) in apply
+  mode for the requested stage. Stop after its handoff. Do not start routine
+  updates or rewrites.
 - **One task.** Follow only the requested skill. For a single dependency review,
   use [review-dependency-update](../review-dependency-update/SKILL.md).
   For a rewrite preview, follow the [mechanical workflow](references/workflow.md)
@@ -95,20 +99,22 @@ changes local to the dependency run.
    the post-maintenance checkout. Recheck earlier findings if inputs changed.
    Present the evidence, migration stages and unresolved decisions. Let the
    developer choose the support policy. Stop if no viable path is established.
-2. **Hand off the version change.** Use the plan's file list, external work
-   and validation steps for the next agreed combination. Pause for the
-   developer to adopt it manually. Leave support policy and infrastructure
-   edits to the developer.
-3. **Verify the transition.** Recheck declarations, active interpreter,
-   test environment and lockfile against the agreed combination. For uv
-   applications, verify `uv lock --check` before updating dependencies.
-   Identify removed APIs that block testing. Coordinate required rewrites
-   first if necessary and discuss manual fixes before editing.
+2. **Apply one stage.** Use
+   [change-supported-versions](../change-supported-versions/SKILL.md) in apply
+   mode. Require manual approval of its preview, even if dependency updates
+   had automatic approval. Respect a request to apply changes manually.
+   For an already applied stage, skip edits and verify the resulting state.
+3. **Verify the transition.** Check the skill's results or verify the
+   developer's changes against the plan. Require a consistent configuration,
+   valid lock and synchronized environment. If application tests fail, pause
+   with the changes uncommitted. Discuss any required compatibility fixes
+   before editing. Resume after fixes and revalidate the stage before
+   continuing. Respect the mechanical workflow's clean checkout requirement.
 4. **Complete this stage.** Run the dependency step under the new constraints.
    Complete any remaining rewrites for the new minimum versions. Scan and
    address deprecations, then verify the agreed environments. Resolve failed
    checks before advancing to another combination. Repeat from step 2 for
-   each remaining stage.
+   each remaining stage. Revisit the plan if its assumptions change.
 
 ## Pause, resume and finish
 

@@ -1,5 +1,7 @@
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import tomlkit
@@ -39,7 +41,7 @@ def test_coordinator_links_to_packaged_instructions():
         assert f'name: {name}' in target.read_text(encoding='utf-8').splitlines()
 
 
-def test_version_planning_entry_points():
+def test_version_change_entry_points():
     skills = PLUGIN / 'skills'
     planner = skills / 'change-supported-versions' / 'SKILL.md'
     metadata, body = planner.read_text(encoding='utf-8').split('---')[1:3]
@@ -51,7 +53,32 @@ def test_version_planning_entry_points():
     link = '../change-supported-versions/SKILL.md'
     assert link in scope
     assert link not in maintenance
-    assert link in upgrade.split('**Hand off the version change.**')[0]
+    planning, execution = upgrade.split('**Apply one stage.**')
+    assert link in planning
+    assert link in execution
+    assert 'manual approval' in execution
+    assert '](references/apply.md)' in body
+
+
+def test_version_change_verification_commands(offline_project, monkeypatch):
+    procedure = (PLUGIN / 'skills/change-supported-versions/references/apply.md').read_text(encoding='utf-8')
+    commands = [
+        ['uv', 'lock', '--check'],
+        ['uv', 'sync', '--locked'],
+        ['uv', 'run', '--no-sync', 'python', '--version'],
+    ]
+    assert '\n'.join(' '.join(command) for command in commands) in procedure
+    environment = offline_project.base / 'custom-env'
+    monkeypatch.setenv('UV_PROJECT_ENVIRONMENT', str(environment))
+    monkeypatch.setenv('UV_OFFLINE', '1')
+    monkeypatch.delenv('VIRTUAL_ENV', raising=False)
+    offline_project.lock('alpha==1.0')
+    before = offline_project.snapshot()
+    for command in commands:
+        result = subprocess.run(command, check=True, capture_output=True, text=True)
+    assert result.stdout.startswith(f'Python {sys.version_info.major}.{sys.version_info.minor}.')
+    assert (environment / 'pyvenv.cfg').is_file()
+    assert offline_project.snapshot() == before
 
 
 def test_coordinator_maintenance_order():

@@ -6,7 +6,7 @@ Use the names below with your client's plugin prefix.
 | Task | Skill |
 | --- | --- |
 | Plan or coordinate application maintenance and upgrades | [`maintain-project`](#maintain-project) |
-| Inspect supported versions or plan a migration | [`change-supported-versions`](#change-supported-versions) |
+| Plan or apply a version change | [`change-supported-versions`](#change-supported-versions) |
 | Update application pins | [`update-application-dependencies`](#update-application-dependencies) |
 | Review library lower bounds | [`update-library-dependencies`](#update-library-dependencies) |
 | Review one dependency | [`review-dependency-update`](#review-dependency-update) |
@@ -23,31 +23,29 @@ rewrites, warning fixes, dependency updates and validation. Each skill keeps
 its own approval and commit rules.
 
 For an [application upgrade](workflows/application-upgrade.md), the coordinator
-pauses while you change supported versions. To resume, provide the previous
+asks for approval before changing supported versions. To resume, provide the previous
 summary and identify any changes since then. The coordinator verifies the
 checkout before continuing. For library requirements it uses the
 [library workflow](workflows/library-maintenance.md).
 
 ## `change-supported-versions`
 
-Use this read-only skill at the root of a single uv application, with or
-without Django. Choose a request based on the decision you need to make.
+Use this skill at the root of a single uv application, with or without Django.
+Inventory, planning and previews are read-only. Ask explicitly to apply a
+stage when you want the skill to make changes.
 
 | Goal | Example request |
 | --- | --- |
-| Inventory | Which Python versions do we promise, test and deploy? Show where each value comes from. |
-| Evaluate a target | Can we add Python 3.13 to CI while keeping our current minimum and Django series? |
-| Compare options | Recommend a migration path for Python and Django that fits our deployment environment. |
+| Inventory | Which Python versions do we declare and test? Show where each value comes from. |
+| Evaluate a target | Can we add Python 3.13 to GitHub Actions while keeping our minimum and Django series? |
+| Compare options | Recommend a migration path for Python and Django. |
+| Apply a change | Replace Python 3.11 with 3.13. Show the diff for approval and leave the result uncommitted. |
 
-The skill compares project settings with available release and compatibility
-evidence. A migration plan identifies affected files, intermediate versions,
-external work, blockers and checks to run. The report stays in the conversation.
-The skill leaves files untouched and does not resolve dependencies or run tests.
-
-You decide which versions to support. Follow the [manual transition
-steps](workflows/application-upgrade.md#2-adopt-one-agreed-combination-manually)
-when you are ready. Workspaces and library support policy changes are outside
-the planner's scope.
+You choose the support policy and approve each stage manually. The skill
+updates applicable settings, reviews the lockfile, synchronizes the environment
+and runs project checks. After validation it commits approved changes locally
+unless you opt out. See the [upgrade workflow](workflows/application-upgrade.md)
+for scope, failure handling and the difference between planning and execution.
 
 ## `update-application-dependencies`
 

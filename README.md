@@ -18,9 +18,9 @@ you are changing. Use the library workflow for ranges published to users.
 Use the application workflow for a separately pinned deployment.
 
 Select [`maintain-project`](docs/skills.md#maintain-project) to plan or run
-application maintenance and guide an upgrade. For a read-only migration plan,
-use [`change-supported-versions`](docs/skills.md#change-supported-versions).
-You choose and adopt the versions manually. See [all skills](docs/skills.md).
+application maintenance and guide an upgrade. Use
+[`change-supported-versions`](docs/skills.md#change-supported-versions) to
+preview a migration or apply a stage after manual approval. See [all skills](docs/skills.md).
 
 ## Dependency reference
 
