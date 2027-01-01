@@ -150,7 +150,7 @@ def check(name: str, baseline: Path, proposed: Path, review: Path) -> list[dict[
     if before != after:
         raise ValueError('Lock settings or resolution markers changed.')
     if previous.keys() != following.keys():
-        raise ValueError('Packages were added or removed.')
+        raise ValueError('Dependencies were added or removed.')
     expect_root_pin(previous, name, old, new)
     changed = {key for key in previous if previous[key] != following[key]}
     if changed != set(versions):

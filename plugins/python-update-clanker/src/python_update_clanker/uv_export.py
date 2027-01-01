@@ -1,4 +1,4 @@
-"""Read the consuming interpreter's active versions from a structured uv export."""
+"""Read the selected interpreter's active versions from a structured uv export."""
 
 from __future__ import annotations
 

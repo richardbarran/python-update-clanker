@@ -292,7 +292,7 @@ def release_notes(name: str, versions: list[Version]) -> Notes:
     # Keep credentials away from upstream changelog URLs, including redirects.
     env = os.environ.copy()
     env.pop('CHANGELOGS_GITHUB_API_TOKEN', None)
-    env.pop('UV_CONFIG_FILE', None)  # Only the consuming project's uv commands need this.
+    env.pop('UV_CONFIG_FILE', None)  # Only the target project's uv commands need this.
     # changelogs uses imp, which was removed in Python 3.12.
     try:
         result = json.loads(

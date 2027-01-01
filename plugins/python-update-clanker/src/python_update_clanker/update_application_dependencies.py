@@ -82,7 +82,7 @@ def replace_file(path: Path, data: bytes) -> None:
 
 
 def install(before: Files, after: Files) -> None:
-    """Install verified bytes and roll back this turn if validation fails."""
+    """Install verified bytes and roll back these changes if validation fails."""
     if snapshot() != before:
         raise ValueError('Project changed before application. Start a fresh review.')
     written = []
@@ -140,17 +140,17 @@ def change_pin(data: bytes, name: str, old: str, new: str) -> bytes:
 
 
 def read_review(data: bytes, name: str, target: str) -> dict[str, Any]:
-    """Accept only a complete assessment of this specific proposed update."""
+    """Accept only a complete review of this specific proposed update."""
     review: dict[str, Any] = json.loads(data, object_pairs_hook=unique_keys)
     schema = json.loads((SCHEMAS / 'review-dependency-update.json').read_bytes())
     if not Draft202012Validator(schema).is_valid(review) or not review['report'].strip():
-        raise ValueError('Invalid or incomplete review. Obtain a fresh assessment.')
+        raise ValueError('Invalid or incomplete review. Run the review again.')
     if review['verdict'] not in {'no_blockers', 'needs_review', 'companion_changes_required'}:
         raise ValueError(f'Cannot apply verdict {review["verdict"]}.')
     if review['package'] != name or review['packages'].get(name) != target or not review['locked_version']:
-        raise ValueError('The assessment does not match the requested package and target.')
+        raise ValueError('The review does not match the requested dependency and target version.')
     if set(review['removed_packages']) & review['packages'].keys():
-        raise ValueError('Contradictory package changes in the review.')
+        raise ValueError('Contradictory dependency changes in the review.')
     return review
 
 

@@ -1,4 +1,4 @@
-"""Resolve a library's direct requirements using the consuming project's uv settings."""
+"""Resolve a library's direct requirements using the target project's uv settings."""
 
 from __future__ import annotations
 

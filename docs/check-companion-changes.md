@@ -16,25 +16,25 @@ psycopg = ["psycopg-binary"]
 The key identifies the requested distribution. The array lists permitted
 companions. The relationship is directional. Use distribution names without
 extras or version specifiers. Case and runs of dots, underscores or hyphens
-are normalised. Empty lists, wildcards, duplicate names after normalisation
+are normalized. Empty lists, wildcards, duplicate names after normalization
 and self-references invalidate the configuration. Unchanged companions
 do not have to participate.
 
-Pre-approval cannot override [package limits](review-dependency-update.md#update-policies).
-The checker revalidates the requested package and each reviewed companion
+Pre-approval cannot override [dependency limits](review-dependency-update.md#update-policies).
+The checker revalidates the requested dependency and each reviewed companion
 against the current limits before accepting a lockstep change.
 
 ## Interactive workflow
 
 The checker evaluates eligibility only. It never prompts, installs packages,
-runs a resolver or edits files. The calling workflow must handle consent and
+runs a resolver or edits files. The calling workflow must handle approval and
 apply the update.
 
-1. Obtain explicit permission for automatic approval for this pass. Keep a separate copy of
+1. Obtain explicit opt-in to automatic approval for this run. Keep a separate copy of
    the working uv.lock and retain the trusted project configuration from the
    start of the review. Repeat the snapshot for each new proposal.
 2. Run [review-dependency-update](review-dependency-update.md) with `--json`.
-   Confirm the requested package and intended target, and display the complete
+   Confirm the requested dependency and intended target, and display the complete
    report, including both old and new versions for every change. Only a
    `companion_changes_required` verdict can use this rule. Keep the existing
    handling for independent updates and all other verdicts.
@@ -47,16 +47,16 @@ apply the update.
 python3 "$plugin/bin/dependency_update.py" check-companions psycopg \
     --baseline /tmp/review/baseline.lock \
     --proposed /tmp/review/scratch/uv.lock \
-    --review /tmp/review/assessment.json --json
+    --review /tmp/review/review.json --json
 ```
 
 4. Require exit code 0 and a valid [eligibility response](../plugins/python-update-clanker/schemas/check-companion-changes.json)
    with `eligible: true`. Confirm that the inputs are still the ones reviewed,
-   the working lock and project configuration remain unchanged, and the pass
-   still has consent. Obtain separate approval for the direct pin change.
+   the working lock and project configuration remain unchanged, and automatic approval
+   still applies to this run. Obtain separate approval for the direct pin change.
    Verify that this is the only declaration change. Apply the approved pin
    and verified scratch lock together and run `uv lock --check`.
-5. Without consent or with any discrepancy, leave the working lock untouched.
+5. Without approval or with any discrepancy, leave the working lock untouched.
    Defer for human review or follow the original verdict, including cooldowns
    and technical errors. Never retry by silently overriding a failed check.
 

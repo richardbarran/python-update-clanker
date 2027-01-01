@@ -18,7 +18,7 @@ Use this when planning an upgrade or returning to a project after a while. The g
 ### `update-application-dependencies` — Update a uv application
 
 Review direct dependency updates one at a time, then approve a separate batch of transitive changes.
-Choose manual approval or opt in to automatic approval for this pass.
+Choose manual approval or opt in to automatic approval for this run.
 The skill runs the project's tests before committing approved changes.
 See the [application update workflow](docs/update-application-dependencies.md).
 
@@ -40,26 +40,26 @@ Give the skill a PyPI distribution name and an optional target.
 - `review-dependency-update django next-compatible --max-update patch` reviews the first stable patch release that resolves.
 - `review-dependency-update django 5.2.1` reviews that exact version if it is newer than the locked version and has a non-yanked PyPI file.
 
-For `next`, `next-compatible` and exact targets, the dry run can relax the requested package's version bounds. The report lists any resulting companion package changes with their versions. The skill reviews release notes for the requested package and offers to show them with the report.
+For `next`, `next-compatible` and exact targets, the dry run can relax the requested dependency's version bounds. The report lists any resulting companion changes with their versions. The skill reviews release notes for the requested dependency and offers to show them with the report.
 
 Add `--json` to request a structured review from the skill. For example,
-use `review-dependency-update django 5.2.1 --json`. The response includes a verdict, proposed package changes, and a Markdown report.
+use `review-dependency-update django 5.2.1 --json`. The response includes a verdict, proposed dependency changes, and a Markdown report.
 See the [response specification and examples](docs/review-dependency-update.md)
 and [JSON Schema](plugins/python-update-clanker/schemas/review-dependency-update.json).
 
 If the skill cannot find release notes, the report explains why.
 
 Reviewing a package can run its build backend. See
-[security guidance for package reviews](docs/review-dependency-update.md#security).
+[security guidance for dependency reviews](docs/review-dependency-update.md#security).
 
 **uv projects only:** [Check pre-approved companion updates](docs/check-companion-changes.md)
-against a reviewed proposal and a scratch lockfile. The caller manages consent
+against a reviewed proposal and a scratch lockfile. The caller manages approval
 and applies the changes.
 
 #### Limit updates by dependency
 
 In the application’s `pyproject.toml`, set the largest update to
-consider for each package. Unlisted packages have no update ceiling.
+consider for each dependency. Unlisted dependencies have no update ceiling.
 
 ```toml
 [tool.python-update-clanker.allowed-updates]
@@ -73,7 +73,7 @@ major. See [update policies](docs/review-dependency-update.md#update-policies).
 #### Optional release cooldown
 
 To defer reviews of recent PyPI releases, add this setting to the target
-project's `pyproject.toml`. It applies to the requested package and companion changes.
+project's `pyproject.toml`. It applies to the requested dependency and companion changes.
 
 ```toml
 [tool.uv]
@@ -82,7 +82,7 @@ exclude-newer = "3 days"
 
 Run `uv lock` after changing the setting. If migrating, remove the old
 `cooldown-hours` key and stop passing plugin cooldown flags.
-See [cooldown behaviour and uv settings](docs/review-dependency-update.md#release-cooldown).
+See [cooldown behavior and uv settings](docs/review-dependency-update.md#release-cooldown).
 
 ### `run-pyupgrade` — Modernize Python source
 

@@ -12,7 +12,7 @@ python3 "$plugin/bin/dependency_update.py" list --mode latest --json
 
 The script queries public PyPI for package names. Use it with public dependencies.
 It reads existing locks without resolving, installing or reviewing the proposed
-updates. Keep the locks current. Pass the selected package and exact target to
+updates. Keep the locks current. Pass the selected dependency and exact target version to
 the review skill for compatibility and release notes.
 
 ## Scope
@@ -22,12 +22,12 @@ the review skill for compatibility and release notes.
   are unsupported. The export stays in memory. Local paths and direct URLs do not count as registry pins.
 - Markers are evaluated for the selected interpreter and current platform.
   Only direct dependencies appear in the report. Resolver constraints can
-  restrict these packages without adding new ones. Conflicting declarations
+  restrict these dependencies without adding new ones. Conflicting declarations
   produce a conflict. The legacy `--uv` selector is still accepted.
 
 ## Selection and output
 
-Both modes apply the project’s [package limits](review-dependency-update.md#update-policies)
+Both modes apply the project’s [dependency limits](review-dependency-update.md#update-policies)
 before checking release dates. When a limit excludes every newer stable
 release, the row is `up_to_date` with an explanation in `reason`.
 
@@ -38,7 +38,7 @@ if all are too recent. Both skip yanked files and local versions.
 ## Cutoffs and JSON migration
 
 Use uv 0.13.8 or later. Configure [native release cutoffs](review-dependency-update.md#release-cooldown)
-and refresh the lock with `uv lock`. The export checks that the lock is current.
+and update the lock with `uv lock`. The export checks that the lock is current.
 Discovery uses the global and per-package settings in `uv.lock`, including
 absolute cutoffs and exemptions. It measures relative durations at one UTC
 instant for the entire listing. The earliest non-yanked PyPI upload must

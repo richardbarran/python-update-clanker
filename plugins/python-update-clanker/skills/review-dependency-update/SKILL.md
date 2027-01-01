@@ -1,6 +1,6 @@
 ---
 name: review-dependency-update
-description: Review the next stable release (next), the next compatible release, an exact version, or the latest compatible PyPI update for a package locked in a uv project. Return Markdown or a structured review with --json. Check dependency resolution and upstream release notes for changes that could break project code.
+description: Review the next stable release (next), the next compatible release, an exact version, or the latest compatible PyPI update for a dependency locked in a uv project. Return Markdown or a structured review with --json. Check dependency resolution and upstream release notes for changes that could break project code.
 ---
 
 # Review a dependency update
@@ -8,7 +8,7 @@ description: Review the next stable release (next), the next compatible release,
 Read and follow the [plugin writing rules](../../WRITING.md) for all user-facing prose.
 
 Accept `PACKAGE [TARGET] [--max-update {patch,minor}] [--json]`. Consume `--json` here. Never pass it to the
-Python helper, which always emits evidence for your assessment. In JSON mode,
+Python helper, which always emits evidence for your review. In JSON mode,
 apply the response rules below even on early exits. Do not ask questions,
 offer follow-up help, or make changes.
 
@@ -16,7 +16,7 @@ Pass `latest-compatible` or omit the target to find the latest stable update tha
 the project's declared constraints. Pass `next` for the next stable release in version order,
 `next-compatible` for the earliest stable release that resolves, or an exact newer PEP 440
 version published on PyPI with a non-yanked file. These targets relax bounds that
-exclude the candidate version on the requested package for the dry run.
+exclude the candidate version on the requested dependency for the dry run.
 With `next-compatible`, `--max-update patch` keeps the current major and minor, and
 `--max-update minor` keeps the current major and includes patch releases.
 Both ceilings keep the current version epoch. The helper applies the project’s
@@ -59,7 +59,7 @@ JSON output. Report an invalid target with its reason. Distinguish no newer stab
 release within the requested ceiling from newer releases that all conflict.
 For `no_newer_release`, mention the ceiling if supplied. Use `skipped` to
 explain why candidates were ruled out. If the baseline or resolver is unverified,
-explain the error. For a missing or stale lockfile, have the user refresh it.
+explain the error. For a missing or stale lockfile, ask the user to regenerate it.
 
 If the helper returns top-level `status: cooldown`, stop before changelog review.
 Report its reason and target version, including any filtered companion named by uv.
@@ -82,17 +82,17 @@ Read helper JSON even on a nonzero exit. Apply these rules in order:
 
 1. `invalid_target` for invalid target syntax, helper `invalid_target`,
    `no_next_release`, or `no_newer_release`.
-2. `technical_error` if an operational failure prevents assessment. Examples
+2. `technical_error` if an operational failure prevents the review. Examples
    include a stale baseline, missing tooling, unresolved network failure, or
    `unverified` resolver result in any file. Include the failing step and fix.
-3. `cooldown` for helper status `cooldown`. Identify the deferred package,
+3. `cooldown` for helper status `cooldown`. Identify the deferred dependency,
    version and cutoff when known. Do not promise that waiting will clear a fixed cutoff.
 4. `cannot_install` for `no_compatible_release`, a target conflict in any
    file, a demonstrable project break, or required notes still unavailable
    after independent checks. Distinguish missing notes from a failed lookup
    that prevented verification. Ignore conflicts for skipped candidates.
 5. `needs_review` for uncertain scope, compatibility or impact. Give a specific check.
-6. `companion_changes_required` if all checks passed but any other package
+6. `companion_changes_required` if all checks passed but any other dependency
    must change, including additions or removals.
 7. `no_blockers` only after successful resolution and complete impact review
    with no blockers or companion changes. Describe this as a compatibility
@@ -101,10 +101,10 @@ Read helper JSON even on a nonzero exit. Apply these rules in order:
 Keep the verdict and complete companion diff independent of any project
 pre-approval rule. For uv projects only, a caller can run
 `python3 "$plugin/bin/dependency_update.py" check-companions` after the review. Never treat a matching
-rule as consent or skip an impact finding. If release notes describe a risk
+rule as approval or skip an impact finding. If release notes describe a risk
 to a bundled binary, assess that risk even when the binary moves in lockstep.
 
-## Write the assessment
+## Write the review report
 
 Give a concise one-sentence reason. Write a self-contained Markdown report
 suitable for a merge request. Summarize the update and changelog, cite sources
@@ -112,7 +112,7 @@ and affected code paths, and explain risks, limitations and required actions.
 Include the assessed interpreter, platform, lockfile and resolution outcome.
 Report any relaxed requirements and list every companion change in the
 resolver output, including old and new versions, additions, and removals.
-Treat these as proposed dependency changes. Assess only the requested package's
+Treat these as proposed dependency changes. Assess only the requested dependency's
 release notes. Leave companion package safety reviews to separate runs.
 For a uv project, the resolver checks the lock across its declared Python range.
 
@@ -151,5 +151,5 @@ or surrounding prose. Escape Markdown newlines as JSON string escapes.
   Use an empty array if none. Never guess a version. Omit ambiguous companion entries
   from both collections and explain them in the report. Treat incompatible proposals
   for one name as `needs_review` unless a higher-priority verdict applies.
-- Put the Markdown assessment in `report`. Only `cooldown`, `technical_error`
+- Put the Markdown report in `report`. Only `cooldown`, `technical_error`
   and `invalid_target` allow an empty string. Always include all eight fields.

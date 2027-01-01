@@ -58,7 +58,9 @@ class TestCandidates:
         assert not row['within_constraints']
         assert self.run_cli('--mode', 'latest', '--json')[0]['update_type'] == 'major'
         assert Path('uv.lock').read_bytes() == lock
-        assert '| alpha | 1.0 | 1.0.1 | patch |' in self.run_cli()
+        report = self.run_cli()
+        assert '| Dependency | Locked version | Target version | Update type |' in report
+        assert '| alpha | 1.0 | 1.0.1 | patch |' in report
 
     def configure(self, settings):
         with (self.offline.base / 'uv.toml').open('a') as config:

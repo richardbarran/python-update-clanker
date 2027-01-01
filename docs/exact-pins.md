@@ -24,7 +24,7 @@ each direct upgrade a separate decision. If upgrading one package requires
 a newer version of another direct dependency, the resolver reports the
 conflict so you can review both changes.
 
-For example, `Django>=5.2.10,<5.3` allows a lockfile refresh to select a newer
+For example, `Django>=5.2.10,<5.3` allows a lockfile update to select a newer
 patch. After reviewing 5.2.11, should the tool change only the lockfile,
 raise the minimum, or replace the range? Each choice has different effects
 on future upgrades. With `Django==5.2.10`, the proposed change is simply

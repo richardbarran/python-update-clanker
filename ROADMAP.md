@@ -26,7 +26,7 @@ shows how names changed since 0.5.0.
 Keep `run-pyupgrade`, `run-django-upgrade`, `scan-deprecations`,
 `fix-deprecations` and `update-library-dependencies`.
 
-- [ ] Align internal names, tests, help, messages and generated reports with
+- [x] Align internal names, tests, help, messages and generated reports with
   the glossary. Keep external names such as uv's `--upgrade-package` exact.
 - [x] Rename the three skills and update callers, references and schemas.
   Replace `--auto-accept` with `--auto-approve`. Candidate JSON 3.0 and

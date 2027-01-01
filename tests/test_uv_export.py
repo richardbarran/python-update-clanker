@@ -1,4 +1,4 @@
-"""Structured lock discovery for the consuming interpreter."""
+"""Structured lock discovery for the selected interpreter."""
 
 import subprocess
 from pathlib import Path

@@ -5,13 +5,13 @@ a current lockfile and [exact direct pins](exact-pins.md). The skill supports on
 with static dependencies. It stops for workspaces and dynamic dependencies.
 
 Choose one update per dependency or review successive compatible releases individually.
-Choose manual approval or opt in to automatic approval for this pass. The skill shows
-the assessment before applying a change. It revisits deferred versions for manual review
+Choose manual approval or opt in to automatic approval for this run. The skill shows
+the report before applying a change. It revisits deferred versions for manual review
 after the initial pass. You can decline a later update and keep earlier approvals.
 
-[Package limits](review-dependency-update.md#update-policies) and
+[Dependency limits](review-dependency-update.md#update-policies) and
 [uv cutoffs](review-dependency-update.md#release-cooldown) apply throughout.
-[Lockstep companion rules](check-companion-changes.md) require separate consent.
+[Lockstep companion rules](check-companion-changes.md) require separate approval.
 A transitive batch always requires manual approval. The skill then syncs the test
 environment, runs the project suite and commits only approved edits when tests pass.
 You can ask it to skip the commit. It never pushes.
@@ -46,7 +46,7 @@ The first three commands replace the separate listing, review and companion
 scripts. The last three replace the corresponding update script subcommands.
 Pass `--help` after any command for its arguments. The review skill accepts
 `--json` to request a verdict. The CLI's `review` command always returns JSON
-evidence and leaves the assessment to the skill.
+evidence and leaves the impact assessment to the skill.
 
 ## Inspect a proposal from the command line
 
@@ -61,7 +61,7 @@ python3 "$plugin/bin/dependency_update.py" baseline
 ```
 
 Save the returned `baseline` string. Obtain a fresh [JSON review](review-dependency-update.md)
-for the package and target. Save it outside the checkout. For example, to preview Django 5.2.11
+for the dependency and target version. Save it outside the checkout. For example, to preview Django 5.2.11
 with that review and the saved baseline, run
 
 ```sh
@@ -88,10 +88,10 @@ After deciding to apply a preview, repeat its command with `--approve "$approval
 Use the exact `approval` identifier from the preview. It binds the baseline, review and
 proposed bytes. The helper resolves again and rejects a different result. It checks for
 concurrent edits before replacing files and runs `uv lock --check` afterwards.
-On failure it restores this turn's writes where doing so would preserve concurrent edits.
+If validation fails, the helper restores changed files where it can preserve concurrent edits.
 Each replacement is atomic. An interrupted process or machine failure may leave a partial
 update. Keep the starting files until validation finishes.
 
-The helper does not authenticate the reviewer or collect consent. Only use fresh, trusted
+The helper does not authenticate the reviewer or collect approval. Only use fresh, trusted
 reviews. The [skill](../plugins/python-update-clanker/skills/update-application-dependencies/SKILL.md)
 manages user decisions, testing and commits. Running the helper directly leaves those steps to you.

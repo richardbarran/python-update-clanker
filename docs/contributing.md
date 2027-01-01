@@ -70,17 +70,17 @@ Pass `--python 3.10` or `--python 3.14` before `--group dev` to select an interp
 
 ## Third-party dependency review
 
-Review new dependencies and upgrades before adopting them in the plugin.
+Review new dependencies and updates before adopting them in the plugin.
 Include runtime packages, the `dev` and `changelog` groups, build tools and
 changes to transitive dependencies. Review external pipx tools separately
 using the [reviewed wheels procedure](pipx-reproducibility.md).
-This policy covers the plugin itself. Keep consuming projects' own uv settings
+This policy covers the plugin itself. Keep target projects' own uv settings
 and approval rules in effect when reviewing their dependencies.
 
 ### Before running third-party code
 
 1. Explain what the dependency provides and whether Python, uv or an existing
-   dependency can already do the job. For upgrades, identify the reason for
+   dependency can already do the job. For updates, identify the reason for
    changing versions and compare the release with the last reviewed version.
 2. Verify the distribution name, upstream repository and release tag. Check
    maintainer and publisher changes, release history and outstanding security
@@ -92,10 +92,10 @@ and approval rules in effect when reviewing their dependencies.
    [publisher attestations](https://docs.pypi.org/attestations/security-model/)
    against the expected repository and workflow. Record which artifacts and
    platforms you checked, including any native code you could not inspect.
-4. Review installation hooks, import-time behaviour, subprocesses, file writes,
+4. Review installation hooks, import-time behavior, subprocesses, file writes,
    network destinations and access to credentials. For a new or little-used
    project, inspect the full relevant source and its dependencies before a
-   first trial. Defer adoption if you cannot explain sensitive behaviour,
+   first trial. Defer adoption if you cannot explain sensitive behavior,
    ownership changes or differences between source and release artifacts.
 
 ### Dependency lock and advisories
@@ -137,7 +137,7 @@ does not restrict access to the host. Run the [validation checks](#validation)
 on both supported CI interpreters and exercise affected commands, including
 the separate changelog interpreter when applicable.
 
-Summarise the decision in the change description. Include the versions and
+Summarize the decision in the change description. Include the versions and
 reason for the change, source and artifact evidence, transitive changes,
 advisory results, tests and remaining uncertainties. Hold the change if
 material concerns remain unresolved. Commit the reviewed lock with the

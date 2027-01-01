@@ -172,7 +172,8 @@ def markdown(report: dict[str, Any]) -> None:
     """Print the candidate report as a Markdown table."""
     print(f'## Dependency updates ({report["mode"]})\n')
     print(
-        '| Package | Current | Target | Type | Within constraints | Uploaded | Lock cutoff | Status | Sources | Reason |'
+        '| Dependency | Locked version | Target version | Update type | Within constraints | '
+        'Uploaded | Lock cutoff | Status | Sources | Reason |'
     )
     print('|---|---|---|---|---|---|---|---|---|---|')
     for row in report['results']:

@@ -44,7 +44,7 @@ or review, including entries for packages outside the current environment.
 | `"minor"` | 5.2.11 and 5.3 | 6.0 |
 | No entry | All newer stable public releases | No version ceiling |
 
-Both limits preserve the version epoch. They apply to the requested package
+Both limits preserve the version epoch. They apply to the requested dependency
 in every mode. A stricter `--max-update` narrows `next-compatible`. It cannot
 widen the project limit. An exact target outside the limit returns
 `invalid_target` before resolution. If no eligible stable release remains,
@@ -70,7 +70,7 @@ installing the candidate into the project environment.
 - In uv projects every review temporarily relaxes the requested direct pin.
   The report identifies those bounds. Other direct pins stay fixed.
 
-The skill reviews the requested package's release notes from the first newer
+The skill reviews the requested dependency's release notes from the first newer
 release through the target. It checks relevant project usage, configuration,
 templates and tests. It does not independently review companion release notes
 or run the upgraded application. Keep normal MR review and CI checks.
@@ -195,7 +195,7 @@ fields are allowed.
 Use lowercase names. Replace each run of dots, underscores or hyphens with
 one hyphen. Keep version strings intact.
 
-Include the requested package whenever a valid target is known, even if
+Include the requested dependency whenever a valid target is known, even if
 resolution fails. Include companion additions, updates and downgrades.
 Omit unchanged companions. Use `{}` when there is no valid proposal.
 Keep removals separate. A proposed version alone does not establish compatibility.
@@ -208,11 +208,11 @@ excluding skipped candidates when a later choice succeeds.
 | Priority | Verdict | Condition | Suggested caller action |
 | --- | --- | --- | --- |
 | 1 | `invalid_target` | Malformed, unavailable, yanked-only or non-newer target, or no newer stable release within the requested ceiling before applying the cooldown. | Stop and log the reason. |
-| 2 | `technical_error` | An operational failure prevents assessment. Examples include network failures, missing or stale locks, and resolver execution errors. | Stop and log the failing step. |
+| 2 | `technical_error` | An operational failure prevents the review. Examples include network failures, missing or stale locks, and resolver execution errors. | Stop and log the failing step. |
 | 3 | `cooldown` | uv reports filtering the target or a companion. | Check the cutoff before retrying. |
 | 4 | `cannot_install` | Python or dependency conflict, no compatible release, confirmed project break, or required notes unavailable after independent checks. | Notify a developer. |
 | 5 | `needs_review` | Unclear scope, uncertain compatibility or impact, or divergent proposals. | Request the specific check in the report. |
-| 6 | `companion_changes_required` | Review passed and another package must change, including an addition or removal. | Decide how to review the companion changes. |
+| 6 | `companion_changes_required` | Review passed and another dependency must change, including an addition or removal. | Decide how to review the companion changes. |
 | 7 | `no_blockers` | Resolution and impact review passed for an independent update. | Open an MR with the report. |
 
 A failed lookup that prevents verification is a technical error. If completed
@@ -238,13 +238,13 @@ A Python script or other caller can use any agent that can execute the skill.
 If supported, supply the plugin schema to constrain generation. Extract the
 assistant response from any provider-specific envelope. Validate it against
 the published schema before acting. Check that the requested name and target
-match the assessment and that no package appears in both collections.
+match the review and that no package appears in both collections.
 Reject missing, malformed, incompatible or inconsistent responses. Report
 such failures separately from a valid `technical_error` verdict.
 
 ## Examples
 
-These fictional assessments use abbreviated reports.
+These fictional reviews use abbreviated reports.
 
 ### Independent update
 
@@ -312,7 +312,7 @@ These fictional assessments use abbreviated reports.
 {
   "schema_version": "2.0",
   "verdict": "technical_error",
-  "reason": "Refresh the stale uv.lock file before reviewing Alpha.",
+  "reason": "Update the stale uv.lock file before reviewing Alpha.",
   "package": "alpha",
   "locked_version": null,
   "packages": {},

@@ -1,4 +1,4 @@
-"""Run the plugin CLI from the consuming project's working directory."""
+"""Run the plugin CLI from the target project's working directory."""
 
 from __future__ import annotations
 

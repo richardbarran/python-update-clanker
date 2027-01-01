@@ -1,6 +1,6 @@
 # Published library dependencies
 
-Use the `update-library-dependencies` skill for an interactive pass with uv 0.13.8 or later.
+Use the `update-library-dependencies` skill for an interactive review with uv 0.13.8 or later.
 It reads the tox or GitHub Actions matrix and asks you to update or confirm it.
 Without a matrix, provide the supported combinations directly. The skill
 reviews each proposed change and asks before applying the diff. It commits
@@ -81,7 +81,7 @@ intervening releases and project usage. Investigate missing evidence and
 report any source changes separately. After explicit approval, repeat the
 same selection with `--approve ID` from the preview. The CLI recomputes
 the proposal and rejects stale approvals. The identifier binds the proposed
-files and resolution. It does not establish consent or compatibility.
+files and resolution. It does not establish approval or compatibility.
 
 ## Runtime verification
 
