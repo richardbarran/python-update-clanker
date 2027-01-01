@@ -39,12 +39,12 @@ Keep `run-pyupgrade`, `run-django-upgrade`, `scan-deprecations`,
 
 ## 3. Organize documentation around user goals
 
-- [ ] Shorten the README and add a getting started guide.
-- [ ] Document application maintenance, application upgrades and library
+- [x] Shorten the README and add a getting started guide.
+- [x] Document application maintenance, application upgrades and library
   maintenance. Explain how to choose a workflow for a hybrid project.
-- [ ] Separate individual skill instructions from configuration, CLI and
+- [x] Separate individual skill instructions from configuration, CLI and
   review format references. Check existing links after moving documents.
-- [ ] Document the manual compatibility transition until the new skill ships.
+- [x] Document the manual compatibility transition until the new skill ships.
 
 ## 4. Coordinate maintenance with `maintain-project`
 
