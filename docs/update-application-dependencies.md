@@ -16,6 +16,24 @@ A transitive batch always requires manual approval. The skill then syncs the tes
 environment, runs the project suite and commits only approved edits when tests pass.
 You can ask it to skip the commit. It never pushes.
 
+## If uv reports an outdated lockfile
+
+The application lockfile no longer matches the project's requirements or uv
+settings. For example, adding `exclude-newer` can change lockfile metadata
+even when all dependency versions stay the same.
+
+The skill stops without repairing the lockfile, even with automatic approval
+enabled. From the application root, run:
+
+```sh
+uv lock
+git diff -- uv.lock
+```
+
+Review the diff, including any dependency, source or marker changes. When
+satisfied, retry the interrupted skill. If the check failed for another
+reason, follow that diagnostic instead.
+
 ## dependency-update CLI
 
 Use the skills for interactive reviews and approvals. For automation, set

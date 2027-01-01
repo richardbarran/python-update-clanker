@@ -81,7 +81,9 @@ to open a review request from a workflow request.
 
 The application skill requires one uv application with static, exact direct
 pins and a current lockfile. Report unsupported dependency workflows separately
-from source maintenance. Never convert ranges or repair a stale lock implicitly.
+from source maintenance. Never convert ranges. If a baseline check reports an
+[outdated lockfile](../update-application-dependencies/references/outdated-lock.md),
+follow the linked guidance and pause. Preserve completed steps for resumption.
 
 Keep Django within the agreed release series during maintenance. Inspect
 `tool.python-update-clanker.allowed-updates` and any other restrictions.

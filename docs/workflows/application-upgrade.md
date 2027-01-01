@@ -42,7 +42,8 @@ other CI systems, workspaces and library support matrices are outside its scope.
 ## 2. Approve one stage
 
 Use uv 0.13.8 or later in a trusted checkout with a current lockfile.
-Ask to apply the change. Inspect the configuration preview and expected
+If uv reports an [outdated lockfile](../update-application-dependencies.md#if-uv-reports-an-outdated-lockfile),
+update and review it before retrying. Ask to apply the change. Inspect the configuration preview and expected
 environment changes. Each stage requires manual approval, including when
 you enabled automatic approval for routine dependency updates.
 

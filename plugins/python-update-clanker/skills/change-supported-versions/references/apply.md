@@ -11,7 +11,9 @@
 2. Inspect staged, unstaged and untracked changes. Preserve unrelated work.
    Record the original contents and existence of affected files, including
    `uv.lock`, privately outside the checkout. Verify the starting lock with
-   `uv lock --check`. Report a missing or stale baseline separately.
+   `uv lock --check`. Stop on failure before editing. If uv reports an
+   [outdated lockfile](../../update-application-dependencies/references/outdated-lock.md),
+   follow the linked guidance. Report other failures separately.
 3. Show the proposed stage, environment effects, planned checks and intended
    local commit. Require manual approval before editing. A target selection
    or automatic dependency approval does not authorize these edits. Respect

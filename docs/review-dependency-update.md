@@ -312,7 +312,7 @@ These fictional reviews use abbreviated reports.
 {
   "schema_version": "2.0",
   "verdict": "technical_error",
-  "reason": "Update the stale uv.lock file before reviewing Alpha.",
+  "reason": "uv reports that uv.lock no longer matches the project configuration. Run uv lock from the application root, review git diff -- uv.lock, then retry the review.",
   "package": "alpha",
   "locked_version": null,
   "packages": {},

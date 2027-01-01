@@ -59,7 +59,10 @@ JSON output. Report an invalid target with its reason. Distinguish no newer stab
 release within the requested ceiling from newer releases that all conflict.
 For `no_newer_release`, mention the ceiling if supplied. Use `skipped` to
 explain why candidates were ruled out. If the baseline or resolver is unverified,
-explain the error. For a missing or stale lockfile, ask the user to regenerate it.
+explain the error. For a missing lockfile, ask the user to generate it.
+If the locked export reports an [outdated lockfile](../update-application-dependencies/references/outdated-lock.md),
+follow the linked guidance. In JSON mode, put the explanation and retry
+instructions in `reason` with verdict `technical_error`. Return only the required object.
 
 If the helper returns top-level `status: cooldown`, stop before changelog review.
 Report its reason and target version, including any filtered companion named by uv.

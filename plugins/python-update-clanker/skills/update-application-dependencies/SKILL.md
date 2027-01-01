@@ -25,7 +25,9 @@ Run the following command and save its JSON `baseline` value. It validates exact
 python3 "$plugin/bin/dependency_update.py" baseline
 ```
 
-Stop on failure and relay the diagnostic. Do not repair the baseline or convert ranges automatically.
+Stop on any baseline failure and relay the diagnostic. When uv reports an
+[outdated lockfile](references/outdated-lock.md), follow the linked instructions
+to explain the problem and how to retry. Never repair the baseline or convert ranges.
 This workflow supports single uv applications with static declarations. Stop for workspaces.
 
 Obtain both choices before discovery. Use explicit choices already supplied for this run.

@@ -67,6 +67,21 @@ def test_version_transition_requires_fresh_dependency_approval(proposal, offline
     subprocess.run(['uv', 'lock', '--check'], check=True, capture_output=True)
 
 
+def test_outdated_lock_stops_baseline_without_writing(offline_project, invoke):
+    offline_project.lock('alpha==1.0')
+    with (offline_project.base / 'uv.toml').open('a') as config:
+        config.write('exclude-newer = "3 days"\n')
+    offline_project.write({'notes.txt': 'unrelated work'})
+    before = offline_project.snapshot()
+    result = invoke('baseline', code=1)
+    assert 'needs to be updated' in result['reason']
+    assert 'baseline' not in result
+    assert offline_project.snapshot() == before
+
+    subprocess.run(['uv', 'lock'], check=True, capture_output=True)
+    assert invoke('baseline')['baseline']
+
+
 def test_preview_then_apply(proposal, offline_project, invoke):
     args = proposal()
     before = offline_project.snapshot()
