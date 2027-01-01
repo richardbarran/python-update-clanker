@@ -1,23 +1,127 @@
 ---
 name: maintain-project
-description: Explain the tools for modernizing Python and Django code, finding deprecation warnings, and fixing them in reviewable groups.
+description: Explain available skills, coordinate routine Python application maintenance, or guide an application upgrade across a manual Python or Django version change. Resume interrupted work from verified results.
 disable-model-invocation: true
 ---
 
-# Guide to upgrading a Python codebase
+# Maintain a project
 
-Read and follow the [plugin writing rules](../../WRITING.md) for all user-facing prose.
+Follow the [writing rules](../../WRITING.md). Read the relevant linked skill
+before performing each step. Follow its instructions in the target checkout,
+resolving links and helper paths relative to that skill. Keep its prerequisites,
+approval decisions, validation, failure handling and commit rules in effect.
 
-Start by explaining which skills are relevant to the user's goal and why. Use the Django eligibility check in the [mechanical upgrade workflow](references/workflow.md) before recommending `run-django-upgrade`.
+## Choose the scope
 
-- **`review-dependency-update`** assesses one dependency update in a uv project without applying it.
-- **`update-application-dependencies`** reviews and applies approved updates across a uv application, then offers a transitive dependency update and tests the result.
-- **`update-library-dependencies`** reviews lower bounds for a published uv library and tests minimum and latest versions across its support matrix.
-- **`run-pyupgrade`** applies known Python syntax and standard-library rewrites for the oldest Python version the upgraded project must support. Use it when raising that minimum or modernizing code within the current version range. For example, targeting Python 3.10 can turn `typing.Optional[str]` into `str | None`.
-- **`run-django-upgrade`** updates known Django API patterns for the oldest Django version the upgraded project must support. Use it on Django projects when raising that minimum or cleaning up obsolete API calls. For example, it can replace `force_text()` with `force_str()`.
-- **`scan-deprecations`** runs the project's documented full serial test suite and groups the deprecation warnings it observes into a Markdown report. Use it to get a baseline before upgrading or find warnings still emitted after applying mechanical rewrites. The stack traces help trace a warning to the code that triggered it.
-- **`fix-deprecations`** takes that report and works through the warning groups in reviewable batches. Use it when you already have a report and want to trace causes, fix project-owned calls, and rerun tests to verify the warnings are gone.
+Read the request, project instructions, linked runbooks and relevant project
+files. Identify the intended application or library, especially in a monorepo.
+Check the working tree, supported versions and documented test commands.
+Use the [Django eligibility check](references/workflow.md) before recommending
+or running Django rewrites. A sibling project using Django is insufficient.
 
-Recommend a starting point based on what the user has. If they have a target Python or Django version, suggest the applicable rewrite. If they want to know what the suite warns about, suggest a scan. If they already have a deprecation report, suggest fixing a group from it. Explain how the skills can be combined when that helps the user's goal.
+- **Orientation or planning.** Explain applicable skills, the proposed order,
+  missing prerequisites and decisions. For an unspecified goal, start here.
+  Stop before running tools that rewrite code, resolve dependencies or run tests.
+- **One task.** Follow only the requested skill. For a single dependency review,
+  use [review-dependency-update](../review-dependency-update/SKILL.md).
+  For a rewrite preview, follow the [mechanical workflow](references/workflow.md)
+  and stop at its preview boundary.
+- **Library dependencies.** Follow [update-library-dependencies](../update-library-dependencies/SKILL.md)
+  with the confirmed support matrix. Keep published ranges separate from
+  deployment pins. For hybrid projects, clarify which requirements to change
+  when the request leaves that unclear.
+- **Routine application maintenance.** Run the maintenance steps below within
+  the existing support policy. Stop after verification.
+- **Application upgrade.** Start with maintenance under the existing policy,
+  then follow the upgrade steps. If the developer already changed the policy,
+  verify the transition and resume there.
 
-For orientation requests, give the user the relevant skill names and explain what each will do. If they ask the guide to carry out a mechanical upgrade, use the [mechanical upgrade workflow](references/workflow.md).
+Before execution, summarize the ordered steps, applicable minimum versions,
+expected edits and local commits. Explain any omissions. Respect a narrower
+request, including exclusions, review-only work and instructions to omit commits.
+Reuse explicit choices for this run. Ask about consequential gaps before the
+affected step. Never infer automatic approval, permission to push or permission
+to open a review request from a workflow request.
+
+## Routine application maintenance
+
+1. **Modernize the source.** Use the minimum supported versions, even when
+   the development interpreter is newer. Resolve conflicting requirements
+   before rewriting. Select [run-pyupgrade](../run-pyupgrade/SKILL.md) and,
+   only for Django projects, [run-django-upgrade](../run-django-upgrade/SKILL.md).
+   Follow the [shared mechanical workflow](references/workflow.md) once with
+   the applicable tools selected. Honor the project's order or run pyupgrade
+   first. Review and validate each diff. If a required intermediate commit
+   conflicts with a no-commit request, preserve the diff and pause before
+   the next tool.
+2. **Resolve remaining warnings.** Run [scan-deprecations](../scan-deprecations/SKILL.md)
+   after the rewrites. For a successful scan with actionable groups, pass
+   the saved report to [fix-deprecations](../fix-deprecations/SKILL.md).
+   Confirm the scope of broad fixes. Record unresolved groups and carry
+   dependency-owned warnings into dependency review. Skip fixes for an empty report.
+3. **Update dependencies.** Follow [update-application-dependencies](../update-application-dependencies/SKILL.md)
+   for a supported uv application. Check the update boundary below first.
+   Preserve declined and deferred decisions. Keep transitive batch approval
+   separate. Report changes to the lockfile and direct declarations.
+4. **Check for new warnings.** If dependencies changed, repeat step 2 against
+   the updated test environment. Compare warning groups with the earlier
+   report. Avoid repeating a scan when the tested state is unchanged.
+5. **Verify and summarize.** Check the final diff and required project checks.
+   Reuse passing checks that cover the final state. Report missing coverage
+   and remaining warnings. Use the handoff below.
+
+### Update boundary
+
+The application skill requires one uv application with static, exact direct
+pins and a current lockfile. Report unsupported dependency workflows separately
+from source maintenance. Never convert ranges or repair a stale lock implicitly.
+
+Keep Django within the agreed release series during maintenance. Inspect
+`tool.python-update-clanker.allowed-updates` and any other restrictions.
+An exact Django pin alone does not prevent a proposal for a newer series.
+If the policy permits crossing the boundary, require manual review of those
+proposals and defer out-of-series changes. Do not enable automatic approval
+where the boundary cannot be enforced. Check companion changes too.
+Keep decisions about repeated passes, automatic approval and lockstep
+changes local to the dependency run.
+
+## Application upgrade
+
+1. **Plan the transition.** Compare current and requested support policies.
+   Distinguish adding a tested version from raising the minimum. Identify
+   intermediate combinations if needed. Prefer changing Python and Django
+   separately when compatibility permits. Confirm unresolved choices.
+2. **Hand off the version change.** For the next combination, list the actual
+   files and settings the developer needs to review. Consider `requires-python`,
+   `.python-version`, Django pins, update limits, tooling, CI and deployment.
+   Explain which environment and lockfile checks will establish readiness.
+   Pause for the developer to adopt the combination manually. Leave support
+   policy and infrastructure edits to the developer.
+3. **Verify the transition.** Recheck declarations, active interpreter,
+   test environment and lockfile against the agreed combination. For uv
+   applications, verify `uv lock --check` before updating dependencies.
+   Identify removed APIs that block testing. Coordinate required rewrites
+   first if necessary and discuss manual fixes before editing.
+4. **Complete this stage.** Run the dependency step under the new constraints.
+   Complete any remaining rewrites for the new minimum versions. Scan and
+   address deprecations, then verify the agreed environments. Resolve failed
+   checks before advancing to another combination. Repeat from step 2 for
+   each remaining stage.
+
+## Pause, resume and finish
+
+Follow the active skill's stop conditions. Preserve unrelated edits and
+reviewed changes. If a required check fails, report the failure and stop
+dependent work. Never treat a failed scan as an empty warning report.
+
+Give a concise handoff at a pause or completion. Include the project path,
+revision, relevant local changes, supported versions, completed steps,
+checks and results, commits and report locations. Distinguish skipped,
+declined, deferred, blocked and failed work. Name the next action and any
+decision needed to proceed. Keep this in the conversation unless asked to save it.
+
+On resume, compare the handoff with the checkout, environment and current
+instructions. Skip verified work that still applies. Repeat affected checks
+when inputs changed. Obtain a fresh dependency baseline and review before
+applying a pending change. Never reuse stale previews or carry automatic
+approval into a new run.

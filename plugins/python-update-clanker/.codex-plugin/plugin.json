@@ -1,7 +1,7 @@
 {
   "name": "python-update-clanker",
   "version": "0.5.0",
-  "description": "Apply and review mechanical Python and Django upgrades.",
+  "description": "Coordinate Python and Django maintenance, review dependency updates and resolve deprecations.",
   "skills": "./skills/",
   "interface": {
     "displayName": "Python Update Clanker"

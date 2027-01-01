@@ -17,8 +17,9 @@ If a project is both a library and an application, choose by the requirements
 you are changing. Use the library workflow for ranges published to users.
 Use the application workflow for a separately pinned deployment.
 
-For one task, [choose a skill](docs/skills.md). If you are unsure where to
-start, ask `maintain-project` which skills apply to your checkout.
+Select [`maintain-project`](docs/skills.md#maintain-project) to plan or run
+application maintenance and guide an upgrade. You choose and adopt new
+supported versions manually. For one task, [choose a skill](docs/skills.md).
 
 ## Dependency reference
 

@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import tomlkit
@@ -15,6 +16,39 @@ class TestSkillInstructions:
         for skill in skills:
             with subtests.test(skill=skill.parent.name):
                 assert '](../../WRITING.md)' in skill.read_text(encoding='utf-8')
+
+
+def test_coordinator_links_to_packaged_instructions():
+    skills = PLUGIN / 'skills'
+    coordinator = skills / 'maintain-project'
+    instructions = (coordinator / 'SKILL.md').read_text(encoding='utf-8')
+    links = re.findall(r'\[([\w-]+)\]\(([^)]+/SKILL.md)\)', instructions)
+    assert {name for name, _ in links} == {
+        'run-pyupgrade',
+        'run-django-upgrade',
+        'scan-deprecations',
+        'fix-deprecations',
+        'update-application-dependencies',
+        'review-dependency-update',
+        'update-library-dependencies',
+    }
+    for name, relative_path in links:
+        target = (coordinator / relative_path).resolve()
+        assert target == skills / name / 'SKILL.md'
+        assert f'name: {name}' in target.read_text(encoding='utf-8').splitlines()
+
+
+def test_coordinator_maintenance_order():
+    instructions = (PLUGIN / 'skills/maintain-project/SKILL.md').read_text(encoding='utf-8')
+    maintenance = instructions.split('## Routine application maintenance')[1].split('### Update boundary')[0]
+    assert re.findall(r'\[([\w-]+)\]\([^)]*/SKILL.md\)', maintenance) == [
+        'run-pyupgrade',
+        'run-django-upgrade',
+        'scan-deprecations',
+        'fix-deprecations',
+        'update-application-dependencies',
+    ]
+    assert 'If dependencies changed, repeat step 2' in maintenance
 
 
 def test_runtime_project_matches_plugin_versions():

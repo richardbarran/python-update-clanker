@@ -4,9 +4,15 @@ Use this workflow to update code and dependencies while keeping the application'
 existing Python and Django support policy. If you also plan to change that policy,
 complete this workflow before the [application upgrade](application-upgrade.md).
 
-[Select each skill](../getting-started.md) from the application root.
-`maintain-project` can explain the choices and coordinate the two rewrite tools.
-You currently start the deprecation and dependency skills separately.
+[Select `maintain-project`](../getting-started.md) from the application root.
+For example, ask it to run the following workflow.
+
+> Maintain this application within its existing Python and Django versions.
+> Review successive compatible updates and ask before applying each proposal.
+
+The coordinator explains the plan, including expected commits, before starting.
+You can also select the individual skills below. If interrupted, give
+`maintain-project` the last summary and ask it to resume.
 
 ## 1. Modernize the source
 

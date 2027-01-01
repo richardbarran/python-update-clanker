@@ -48,9 +48,9 @@ Keep `run-pyupgrade`, `run-django-upgrade`, `scan-deprecations`,
 
 ## 4. Coordinate maintenance with `maintain-project`
 
-- [ ] Inspect project instructions, identify applicable skills and explain
+- [x] Inspect project instructions, identify applicable skills and explain
   the proposed workflow. Support orientation, maintenance and upgrades.
-- [ ] Coordinate the following steps while preserving each skill's approval
+- [x] Coordinate the following steps while preserving each skill's approval
   and validation requirements. Skip inapplicable or completed work.
 
 1. Establish the minimum supported versions. Run `run-pyupgrade`, then

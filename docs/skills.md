@@ -5,7 +5,7 @@ Use the names below with your client's plugin prefix.
 
 | Task | Skill |
 | --- | --- |
-| Choose a starting point or coordinate rewrites | [`maintain-project`](#maintain-project) |
+| Plan or coordinate application maintenance and upgrades | [`maintain-project`](#maintain-project) |
 | Update application pins | [`update-application-dependencies`](#update-application-dependencies) |
 | Review library lower bounds | [`update-library-dependencies`](#update-library-dependencies) |
 | Review one dependency | [`review-dependency-update`](#review-dependency-update) |
@@ -16,7 +16,16 @@ Use the names below with your client's plugin prefix.
 
 ## `maintain-project`
 
-Use this when planning an upgrade or returning to a project after a while. The guide explains which skills apply to your project and can coordinate mechanical rewrites when you ask it to run them.
+Ask for a plan to see which steps apply without running them. Ask to run
+[application maintenance](workflows/application-maintenance.md) to coordinate
+rewrites, warning fixes, dependency updates and validation. Each skill keeps
+its own approval and commit rules.
+
+For an [application upgrade](workflows/application-upgrade.md), the coordinator
+pauses while you change supported versions. To resume, provide the previous
+summary and identify any changes since then. The coordinator verifies the
+checkout before continuing. For library requirements it uses the
+[library workflow](workflows/library-maintenance.md).
 
 ## `update-application-dependencies`
 

@@ -33,8 +33,9 @@ an explanation first.
 > Which maintenance skills apply to this project? Identify the minimum
 > supported Python version and any Django requirements. Leave files unchanged.
 
-The guide can coordinate Python and Django rewrites. For dependency reviews
-and deprecation checks, select the individual skills in your client.
+To proceed, ask `maintain-project` to run the proposed workflow. It coordinates
+rewrites, deprecation checks and dependency updates. For just one task, select
+the individual skill.
 The examples in the [skill guide](skills.md) omit the plugin prefix.
 
 ## Prepare for your workflow

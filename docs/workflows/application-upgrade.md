@@ -1,8 +1,13 @@
 # Upgrade an application
 
-Start with [routine maintenance](application-maintenance.md) under the
-existing support policy. Keep that work separate so you can identify
-regressions introduced by the version change.
+Select [`maintain-project`](../skills.md#maintain-project) and describe your goal.
+For example, ask for a staged upgrade.
+
+> Run routine maintenance, then guide me through raising the minimum Python
+> version to 3.13. Keep the existing Django series.
+
+The coordinator starts with [routine maintenance](application-maintenance.md)
+under the existing policy. It pauses before you change supported versions.
 
 ## 1. Choose a migration path
 
@@ -36,7 +41,10 @@ requires a valid lockfile before it starts.
 
 ## 3. Restore compatibility and validate
 
-1. Sync the test environment. If removed APIs block tests, apply the
+Sync the test environment. Give `maintain-project` the previous summary
+and ask it to resume. It checks the new environment and coordinates these steps.
+
+1. If removed APIs block tests, apply the
    necessary rewrites or manual fixes now. Review related changes together.
 2. Run `update-application-dependencies` under the new constraints.
 3. Complete `run-pyupgrade` and, for Django projects, `run-django-upgrade`
