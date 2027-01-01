@@ -24,6 +24,7 @@ def test_coordinator_links_to_packaged_instructions():
     instructions = (coordinator / 'SKILL.md').read_text(encoding='utf-8')
     links = re.findall(r'\[([\w-]+)\]\(([^)]+/SKILL.md)\)', instructions)
     assert {name for name, _ in links} == {
+        'change-supported-versions',
         'run-pyupgrade',
         'run-django-upgrade',
         'scan-deprecations',
@@ -36,6 +37,21 @@ def test_coordinator_links_to_packaged_instructions():
         target = (coordinator / relative_path).resolve()
         assert target == skills / name / 'SKILL.md'
         assert f'name: {name}' in target.read_text(encoding='utf-8').splitlines()
+
+
+def test_version_planning_entry_points():
+    skills = PLUGIN / 'skills'
+    planner = skills / 'change-supported-versions' / 'SKILL.md'
+    metadata, body = planner.read_text(encoding='utf-8').split('---')[1:3]
+    assert 'disable-model-invocation: true' in metadata.splitlines()
+    assert 'read-only' in body
+    instructions = (skills / 'maintain-project/SKILL.md').read_text(encoding='utf-8')
+    scope, remaining = instructions.split('## Routine application maintenance')
+    maintenance, upgrade = remaining.split('## Application upgrade')
+    link = '../change-supported-versions/SKILL.md'
+    assert link in scope
+    assert link not in maintenance
+    assert link in upgrade.split('**Hand off the version change.**')[0]
 
 
 def test_coordinator_maintenance_order():

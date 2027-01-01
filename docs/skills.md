@@ -6,6 +6,7 @@ Use the names below with your client's plugin prefix.
 | Task | Skill |
 | --- | --- |
 | Plan or coordinate application maintenance and upgrades | [`maintain-project`](#maintain-project) |
+| Inspect supported versions or plan a migration | [`change-supported-versions`](#change-supported-versions) |
 | Update application pins | [`update-application-dependencies`](#update-application-dependencies) |
 | Review library lower bounds | [`update-library-dependencies`](#update-library-dependencies) |
 | Review one dependency | [`review-dependency-update`](#review-dependency-update) |
@@ -26,6 +27,27 @@ pauses while you change supported versions. To resume, provide the previous
 summary and identify any changes since then. The coordinator verifies the
 checkout before continuing. For library requirements it uses the
 [library workflow](workflows/library-maintenance.md).
+
+## `change-supported-versions`
+
+Use this read-only skill at the root of a single uv application, with or
+without Django. Choose a request based on the decision you need to make.
+
+| Goal | Example request |
+| --- | --- |
+| Inventory | Which Python versions do we promise, test and deploy? Show where each value comes from. |
+| Evaluate a target | Can we add Python 3.13 to CI while keeping our current minimum and Django series? |
+| Compare options | Recommend a migration path for Python and Django that fits our deployment environment. |
+
+The skill compares project settings with available release and compatibility
+evidence. A migration plan identifies affected files, intermediate versions,
+external work, blockers and checks to run. The report stays in the conversation.
+The skill leaves files untouched and does not resolve dependencies or run tests.
+
+You decide which versions to support. Follow the [manual transition
+steps](workflows/application-upgrade.md#2-adopt-one-agreed-combination-manually)
+when you are ready. Workspaces and library support policy changes are outside
+the planner's scope.
 
 ## `update-application-dependencies`
 

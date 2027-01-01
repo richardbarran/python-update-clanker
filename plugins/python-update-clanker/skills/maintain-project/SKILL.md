@@ -19,6 +19,9 @@ Check the working tree, supported versions and documented test commands.
 Use the [Django eligibility check](references/workflow.md) before recommending
 or running Django rewrites. A sibling project using Django is insufficient.
 
+- **Version inventory or migration plan only.** Follow
+  [change-supported-versions](../change-supported-versions/SKILL.md) and
+  return its read-only report. Skip maintenance and stop before execution.
 - **Orientation or planning.** Explain applicable skills, the proposed order,
   missing prerequisites and decisions. For an unspecified goal, start here.
   Stop before running tools that rewrite code, resolve dependencies or run tests.
@@ -87,16 +90,15 @@ changes local to the dependency run.
 
 ## Application upgrade
 
-1. **Plan the transition.** Compare current and requested support policies.
-   Distinguish adding a tested version from raising the minimum. Identify
-   intermediate combinations if needed. Prefer changing Python and Django
-   separately when compatibility permits. Confirm unresolved choices.
-2. **Hand off the version change.** For the next combination, list the actual
-   files and settings the developer needs to review. Consider `requires-python`,
-   `.python-version`, Django pins, update limits, tooling, CI and deployment.
-   Explain which environment and lockfile checks will establish readiness.
-   Pause for the developer to adopt the combination manually. Leave support
-   policy and infrastructure edits to the developer.
+1. **Plan the transition.** Follow
+   [change-supported-versions](../change-supported-versions/SKILL.md) against
+   the post-maintenance checkout. Recheck earlier findings if inputs changed.
+   Present the evidence, migration stages and unresolved decisions. Let the
+   developer choose the support policy. Stop if no viable path is established.
+2. **Hand off the version change.** Use the plan's file list, external work
+   and validation steps for the next agreed combination. Pause for the
+   developer to adopt it manually. Leave support policy and infrastructure
+   edits to the developer.
 3. **Verify the transition.** Recheck declarations, active interpreter,
    test environment and lockfile against the agreed combination. For uv
    applications, verify `uv lock --check` before updating dependencies.

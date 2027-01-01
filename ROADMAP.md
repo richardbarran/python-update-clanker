@@ -1,8 +1,8 @@
 # Python Update Clanker roadmap
 
 Version 0.5.0 supports dependency updates for uv applications and lower-bound
-reviews for libraries. The next milestones cover naming, documentation and
-workflow coordination. A new skill for changing supported versions follows.
+reviews for libraries. The current checkout adds workflow coordination and
+read-only migration planning. Applying version changes remains manual.
 
 For commands available today, see the [README](README.md). The table below
 shows how names changed since 0.5.0.
@@ -70,14 +70,15 @@ through the manual transition until milestones 5 and 6 are complete.
 
 Start with read-only planning for single uv applications, with or without Django.
 
-- [ ] Identify supported versions, development and production interpreters,
+- [x] Identify supported versions, development and production interpreters,
   CI matrices, tool settings, dependency constraints and deployment requirements.
   Explain differences before treating them as inconsistencies.
-- [ ] Accept explicit targets or research release support, compatibility and
+- [x] Accept explicit targets or research release support, compatibility and
   project constraints. Recommend a migration path, including intermediate
   versions where needed. Let the developer choose the support policy.
-- [ ] Report affected files, dependency conflicts, external work, uncertainties
-  and validation steps. Trial the plan on real applications before enabling edits.
+- [x] Report affected files, dependency conflicts, external work, uncertainties
+  and validation steps.
+- [ ] Trial the plan on real applications before enabling edits.
 
 ## 6. Apply agreed changes to supported versions
 

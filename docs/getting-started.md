@@ -42,6 +42,7 @@ The examples in the [skill guide](skills.md) omit the plugin prefix.
 
 | Task | What you need |
 | --- | --- |
+| Plan a version change | A single uv application. Use [`change-supported-versions`](skills.md#change-supported-versions) for a read-only report. |
 | Rewrite Python or Django code | Git, Python 3.9 or later and `pipx` on the agent's PATH. See [repeatable rewrites](pipx-reproducibility.md). |
 | Scan for deprecations | A working test environment and a documented command for the full serial test suite. |
 | Update application dependencies | uv 0.13.8 or later, [exact direct pins](exact-pins.md) and a current `uv.lock`. |

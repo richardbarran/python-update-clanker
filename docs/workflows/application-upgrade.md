@@ -11,8 +11,16 @@ under the existing policy. It pauses before you change supported versions.
 
 ## 1. Choose a migration path
 
-You currently choose and adopt the new versions manually. The plugin
-can help with source rewrites, dependency updates and warning reports.
+The coordinator uses [`change-supported-versions`](../skills.md#change-supported-versions)
+after maintenance. To plan without running maintenance, select that skill
+directly. You can provide a target or request a recommendation.
+
+> Compare our declared Python range with CI and deployment. Which version
+> should we adopt next? Identify any dependency blockers and list the files
+> that would change.
+
+Review the sources, unknowns and proposed validation steps. The planner
+does not run a resolver or tests. You choose the policy and make the changes.
 
 Record which versions you support today and which you want to support.
 Adding a newer Python version to CI while retaining the old minimum
