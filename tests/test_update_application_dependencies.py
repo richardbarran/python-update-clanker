@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -41,6 +42,29 @@ def proposal(offline_project, invoke):
         return ('direct', 'alpha', target, '--review', str(path), '--baseline', invoke('baseline')['baseline'])
 
     return make
+
+
+def test_version_transition_requires_fresh_dependency_approval(proposal, offline_project, invoke):
+    previous = proposal()
+    approval = invoke(*previous)['approval']
+    minor = f'{sys.version_info.major}.{sys.version_info.minor}'
+    project = cli.PROJECT.read_text().replace(f'=={minor}.*', f'>={minor}')
+    offline_project.write({'pyproject.toml': project})
+    subprocess.run(['uv', 'lock'], check=True, capture_output=True)
+    after_transition = offline_project.snapshot()
+
+    rejected = invoke(*previous, '--approve', approval, code=1)
+    assert 'Stale baseline' in rejected['reason']
+    assert offline_project.snapshot() == after_transition
+
+    current = proposal()
+    preview = invoke(*current)
+    assert preview['approval'] != approval
+    assert invoke(*current, '--approve', approval, code=1)['status'] == 'error'
+    assert offline_project.snapshot() == after_transition
+    assert invoke(*current, '--approve', preview['approval'])['status'] == 'applied'
+    assert f'>={minor}' in cli.PROJECT.read_text()
+    subprocess.run(['uv', 'lock', '--check'], check=True, capture_output=True)
 
 
 def test_preview_then_apply(proposal, offline_project, invoke):

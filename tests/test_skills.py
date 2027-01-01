@@ -60,6 +60,23 @@ def test_version_change_entry_points():
     assert '](references/apply.md)' in body
 
 
+def test_upgrade_stage_order():
+    instructions = (PLUGIN / 'skills/maintain-project/SKILL.md').read_text(encoding='utf-8')
+    upgrade = instructions.split('## Application upgrade')[1].split('### Compatibility blockers')[0]
+    steps = re.split(r'^\d+\. ', upgrade, flags=re.MULTILINE)[1:]
+    assert [re.findall(r'\[([\w-]+)\]\([^)]*/SKILL.md\)', step) for step in steps] == [
+        ['change-supported-versions'],
+        ['change-supported-versions'],
+        [],
+        ['update-application-dependencies'],
+        ['run-pyupgrade', 'run-django-upgrade'],
+        ['scan-deprecations', 'fix-deprecations'],
+        [],
+    ]
+    assert '../change-supported-versions/references/apply.md' in steps[2]
+    assert 'return to step 2' in steps[-1]
+
+
 def test_version_change_verification_commands(offline_project, monkeypatch):
     procedure = (PLUGIN / 'skills/change-supported-versions/references/apply.md').read_text(encoding='utf-8')
     commands = [

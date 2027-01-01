@@ -94,27 +94,66 @@ changes local to the dependency run.
 
 ## Application upgrade
 
-1. **Plan the transition.** Follow
-   [change-supported-versions](../change-supported-versions/SKILL.md) against
-   the post-maintenance checkout. Recheck earlier findings if inputs changed.
-   Present the evidence, migration stages and unresolved decisions. Let the
-   developer choose the support policy. Stop if no viable path is established.
-2. **Apply one stage.** Use
+1. **Plan the transition.** Complete routine maintenance once under the original
+   policy unless already verified or explicitly excluded. Stop on unresolved
+   required checks. Follow [change-supported-versions](../change-supported-versions/SKILL.md)
+   in planning mode against the resulting checkout. Have the developer choose
+   the intended policy. List the starting, intermediate and final Python and
+   Django combinations. Prefer separate changes when supported. Explain when
+   both must change together. If the destination already matches, report that
+   no transition is needed. Stop if no viable path is established.
+2. **Apply one stage.** Check the next combination against the actual starting
+   state. Address known compatibility blockers as described below. Follow
    [change-supported-versions](../change-supported-versions/SKILL.md) in apply
-   mode. Require manual approval of its preview, even if dependency updates
-   had automatic approval. Respect a request to apply changes manually.
-   For an already applied stage, skip edits and verify the resulting state.
-3. **Verify the transition.** Check the skill's results or verify the
-   developer's changes against the plan. Require a consistent configuration,
-   valid lock and synchronized environment. If application tests fail, pause
-   with the changes uncommitted. Discuss any required compatibility fixes
-   before editing. Resume after fixes and revalidate the stage before
-   continuing. Respect the mechanical workflow's clean checkout requirement.
-4. **Complete this stage.** Run the dependency step under the new constraints.
-   Complete any remaining rewrites for the new minimum versions. Scan and
-   address deprecations, then verify the agreed environments. Resolve failed
-   checks before advancing to another combination. Repeat from step 2 for
-   each remaining stage. Revisit the plan if its assumptions change.
+   mode with only this stage's targets. Require manual approval of its fresh
+   preview. A declined stage stops the sequence. Respect manual edits and
+   no-commit requests. For an already applied stage, verify it without reapplying.
+3. **Verify the transition.** Check the version skill's results or perform
+   its [verification steps](../change-supported-versions/references/apply.md)
+   for developer-applied changes. Confirm the effective interpreter, Django
+   version where applicable, configuration, lockfile, environment and required
+   tests. Resolve failures before starting routine updates.
+4. **Update dependencies.** Follow
+   [update-application-dependencies](../update-application-dependencies/SKILL.md)
+   with a fresh baseline, reviews and run choices. Apply the update boundary
+   above to this stage's Django series. Never jump ahead to a later series.
+   Preserve earlier declines and deferrals unless the developer revisits them.
+   Keep the transitive batch subject to separate manual approval.
+5. **Complete source rewrites.** Apply the shared mechanical workflow with
+   [run-pyupgrade](../run-pyupgrade/SKILL.md) and, for Django applications,
+   [run-django-upgrade](../run-django-upgrade/SKILL.md). Use this stage's
+   minimums. Skip work verified for the same minimum, tool, scope and source.
+   Adding a CI version alone does not raise a rewrite target.
+6. **Check deprecations.** Run [scan-deprecations](../scan-deprecations/SKILL.md)
+   against the resulting environment even when the dependency pass made no
+   changes. Compare with the last successful report. Use
+   [fix-deprecations](../fix-deprecations/SKILL.md) for actionable groups
+   under the same scope and validation rules as routine maintenance.
+7. **Validate and advance.** Verify the final diff, lock and required checks
+   across the agreed combinations. Reuse results only for an unchanged tested
+   state. Report untested coverage. Pause on missing or failed required checks.
+   Record the completed combination and remaining stages. If another stage
+   remains, recheck its assumptions, replan if needed and return to step 2.
+   Otherwise compare the final support policy to the requested destination.
+
+### Compatibility blockers
+
+- Before a transition, identify calls that the next version removes. If a
+  replacement works under both policies, propose the smallest preparatory fix.
+  Validate it under the current policy and refresh the transition preview.
+  Use only rewrites valid for the current minimum.
+- If resolution or synchronization fails, follow the version skill's recovery
+  instructions. Do not attempt source rewrites to repair a dependency conflict.
+- If a removed API prevents validation in an otherwise valid new environment,
+  preserve the uncommitted transition. Identify the failing call and discuss
+  a targeted compatibility edit before applying it. Review the combined diff,
+  rerun the failing check and repeat the stage's required validation. Obtain
+  approval for the added source changes before committing them together.
+  A standalone version change still stops at the failure.
+- The rewrite wrappers require a clean checkout. Never stash, discard edits
+  or commit a failing stage to make a wrapper run. When blocked, preserve
+  the diff and report what must be reviewed before resuming. Keep unrelated
+  failures separate and do not advance on incomplete evidence.
 
 ## Pause, resume and finish
 
@@ -128,8 +167,16 @@ checks and results, commits and report locations. Distinguish skipped,
 declined, deferred, blocked and failed work. Name the next action and any
 decision needed to proceed. Keep this in the conversation unless asked to save it.
 
+For an upgrade, include the last validated combination, the current stage,
+the last successful step, any applied but unvalidated edits and the destination.
+Distinguish a validated transition from a completed stage.
+
 On resume, compare the handoff with the checkout, environment and current
-instructions. Skip verified work that still applies. Repeat affected checks
+instructions. Resume at the first incomplete step. For applied but unvalidated
+version changes, resume at transition verification. For a verified transition,
+continue with pending dependency, rewrite or warning work. Advance to the
+next combination only after the entire stage passes validation.
+Skip verified work that still applies. Repeat affected checks
 when inputs changed. Obtain a fresh dependency baseline and review before
 applying a pending change. Never reuse stale previews or carry automatic
 approval into a new run.

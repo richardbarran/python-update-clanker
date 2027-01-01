@@ -84,25 +84,25 @@ Start with read-only planning for single uv applications, with or without Django
 - [x] Verify versions and project checks. Preserve failed application changes
   for investigation. Commit validated changes unless the developer opts out.
 - [x] Update the coordinator, documentation and tests.
-- [ ] Trial planning and application with real Python and Django applications.
 
 Exclude Docker, provisioning, deployment, other CI systems and library support matrices.
 
 ## 7. Coordinate the complete application upgrade
 
-- [ ] Start with routine maintenance. Use `change-supported-versions` to
+- [x] Start with routine maintenance. Use `change-supported-versions` to
   plan the upgrade and confirm the intended support policy.
-- [ ] For each agreed migration step, adopt the new requirements and resolve
+- [x] For each agreed migration step, adopt the new requirements and resolve
   immediate compatibility issues. Coordinate rewrites with the transition
   when removed APIs would prevent validation.
-- [ ] Update dependencies under the new constraints. Complete rewrites for
+- [x] Update dependencies under the new constraints. Complete rewrites for
   the new minimum versions, scan and fix deprecations, then validate before
   proceeding. Change Python and Django separately when compatibility permits.
 
 ## 8. Validate against real projects
 
-Run trials throughout development and repeat full workflows before release.
+The maintainer will run real-project trials after implementation.
 
+- [ ] Trial planning and approved version changes on Python and Django applications.
 - [ ] Verify direct reviews, separate batch approval, tests and commit behavior
   in a real application. These trials remain outstanding from the earlier roadmap.
 - [ ] Exercise routine maintenance, Python-only, Django-only, combined and

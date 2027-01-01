@@ -68,10 +68,41 @@ problems. Revalidate after fixing them.
 After successful validation, the skill commits only the approved changes
 unless you asked it to skip the commit. It never pushes.
 
-## 4. Finish the upgrade
+## 4. Complete each stage
 
-For a coordinated upgrade, `maintain-project` then updates dependencies
-under the new constraints, completes rewrites for the new minimum versions
-and checks for deprecations. Verify the results before the next stage.
-To resume interrupted work, provide the previous summary and describe
-any changes since then.
+For a coordinated upgrade, `maintain-project` repeats the following steps
+for each agreed combination. It runs routine maintenance under the original
+policy only once.
+
+1. Preview and approve the next version change. Verify the resulting environment
+   and application tests.
+2. Review dependency updates with a fresh baseline. Keep Django within the
+   current stage's series. Approve transitive changes separately.
+3. Complete Python and Django rewrites for the new minimums. Adding a test
+   interpreter alone does not change those minimums.
+4. Scan for deprecations even if no dependency updates were available.
+   Review fixes and validate the resulting project across the agreed environments.
+
+For example, if the new Django series supports both Python versions, you can
+change Django first. Review and test that combination before changing Python.
+If the proposed stages cannot work independently, review the combined change
+as a single stage.
+
+## Resume an interrupted upgrade
+
+Give `maintain-project` the previous summary and describe any subsequent edits.
+For example:
+
+> We applied the Django change, but tests failed on a removed API. I fixed
+> the call. Recheck that stage before starting the Python change.
+
+The coordinator verifies the checkout and environment before resuming.
+It keeps the last validated combination distinct from the version you are
+currently testing. Each remaining stage gets a fresh preview and approval.
+
+| Where work stopped | What happens next |
+| --- | --- |
+| Resolution or synchronization | Investigate the environment or conflicting requirements before changing source. |
+| A removed API breaks tests | Review the smallest compatible fix alongside the pending changes. Rerun the failed check and full validation before committing. |
+| A rewrite needs a clean checkout | Review the outstanding diff. The coordinator preserves uncommitted work and pauses if it cannot proceed. |
+| Configuration passed but later checks failed | Resume at the affected step. The next stage waits for required checks to pass. |
